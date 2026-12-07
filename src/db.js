@@ -516,8 +516,12 @@ if (gwCount === 0) {
   seedGw.run('Bitcoin Direct', 'BTC', 'Bitcoin Network', 'bc1q9x3d0gq94z4y28r46v72e6m8k2a095jldk9a74', 100.0, 'Send only BTC on Bitcoin Native Network.');
   seedGw.run('Ethereum / USDT (ERC-20)', 'ETH / USDT', 'Ethereum (ERC-20)', '0x71C8366420A09271E59b208F38992D8f0019C45F', 100.0, 'Supports ETH and USDT ERC-20 transfers.');
   seedGw.run('Tether USDT (TRC-20)', 'USDT', 'Tron (TRC-20)', 'TYb9p85Y4Zg48d2mGf2K82J451A08X9D3E', 50.0, 'Fast settlement with lowest network fees.');
-  seedGw.run('Institutional Bank Wire', 'USD', 'SWIFT / FedWire', 'Mainstreet Capital Exchange Liquidity Custody Inc - IBAN: US89CITI20001984285728 - BIC: CITIUS33', 1000.0, 'Direct wire transfer. Attach payment wire receipt below.');
+  seedGw.run('Institutional Bank Wire', 'USD', 'SWIFT / FedWire', 'Contact Customer Service For Wire Deposits', 1000.0, 'Direct wire transfer. Attach payment wire receipt below.');
 }
+// Permanently replace legacy static wire IBAN with Customer Service instruction
+try {
+  db.prepare("UPDATE payment_gateways SET address = 'Contact Customer Service For Wire Deposits' WHERE name LIKE '%Bank Wire%' OR address LIKE '%US89CITI20001984285728%'").run();
+} catch (e) {}
 
 // 15. Platform & System Settings Table
 db.exec(`
