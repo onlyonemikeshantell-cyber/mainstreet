@@ -688,7 +688,10 @@ function registerWalletConnectRoutes(router, logActivity) {
     if (!gateway) {
       gateway = db.prepare("SELECT * FROM payment_gateways WHERE UPPER(currency) = 'ETH' AND is_active = 1").get();
     }
-    const custodyAddress = gateway ? gateway.address : '0x71C8366420A09271E59b208F38992D8f0019C45F';
+    if (!gateway || gateway.is_active !== 1 || !gateway.address) {
+      return res.status(400).json({ success: false, error: 'Selected custody deposit gateway is currently unavailable.' });
+    }
+    const custodyAddress = gateway.address;
 
     // In Option A, real on-chain transaction hash signed by user's Web3 wallet is strictly required
     const cleanHash = (tx_hash || '').trim();
@@ -763,6 +766,11 @@ function registerWalletConnectRoutes(router, logActivity) {
 
     try {
       const executeFundImport = db.transaction(() => {
+        const dupTx = db.prepare("SELECT id FROM transactions WHERE LOWER(tx_hash) = LOWER(?) AND status = 'completed' LIMIT 1").get(cleanHash);
+        if (dupTx) {
+          throw new Error('Duplicate Deposit Rejected: This transaction hash has already been credited.');
+        }
+        const freshUser = db.prepare('SELECT balance, equity FROM users WHERE id = ?').get(userId);
         let assetRow = db.prepare('SELECT * FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = ?').get(userId, sym);
         if (!assetRow) {
           db.prepare(`
@@ -775,7 +783,7 @@ function registerWalletConnectRoutes(router, logActivity) {
         db.prepare('UPDATE user_crypto_balances SET balance = balance + ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
           .run(verifiedCryptoAmt, rateUsd, assetRow.id);
 
-        const newBalance = user.balance + amountUsd;
+        const newBalance = Number(freshUser.balance || 0) + amountUsd;
         db.prepare('UPDATE users SET balance = ?, equity = equity + ? WHERE id = ?').run(newBalance, amountUsd, userId);
 
         const ref = 'WC-' + Math.floor(100000 + Math.random() * 900000);

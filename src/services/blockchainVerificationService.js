@@ -33,6 +33,28 @@ async function callEthRpc(method, params) {
 }
 
 // 1. Verify Ethereum Native (ETH) or ERC-20 Tokens (USDT, USDC)
+// Helper: Convert Tron Base58Check address (T...) to 42-char lowercase hex (41...) for strict on-chain recipient matching
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function tronBase58ToHex(addr) {
+  try {
+    const clean = String(addr || '').trim();
+    if (/^41[a-fA-F0-9]{40}$/.test(clean)) return clean.toLowerCase();
+    if (!clean.startsWith('T')) return '';
+    let num = 0n;
+    for (let i = 0; i < clean.length; i++) {
+      const idx = BASE58_ALPHABET.indexOf(clean[i]);
+      if (idx === -1) return '';
+      num = num * 58n + BigInt(idx);
+    }
+    let hex = num.toString(16);
+    if (hex.length % 2 !== 0) hex = '0' + hex;
+    const payload = hex.slice(0, -8).padStart(42, '0');
+    return payload.toLowerCase();
+  } catch (e) {
+    return '';
+  }
+}
+
 async function verifyEthereumTransaction(txHash, expectedRecipient = null) {
   const cleanHash = txHash.trim();
   if (!/^0x([A-Fa-f0-9]{64})$/.test(cleanHash)) {
@@ -85,8 +107,7 @@ async function verifyEthereumTransaction(txHash, expectedRecipient = null) {
       symbol = 'USDC';
       amountCrypto = Number(rawAmount) / 1e6;
     } else {
-      symbol = 'TOKEN';
-      amountCrypto = Number(rawAmount) / 1e18;
+      throw new Error('Unsupported ERC-20 token contract. Only official USDT and USDC ERC-20 transfers are accepted.');
     }
   } else {
     // Native ETH Transfer
@@ -96,6 +117,10 @@ async function verifyEthereumTransaction(txHash, expectedRecipient = null) {
 
   if (amountCrypto <= 0) {
     throw new Error('On-chain transferred value is 0. No crypto funds were transferred in this transaction.');
+  }
+
+  if (expectedRecipient && recipient.toLowerCase() !== expectedRecipient.trim().toLowerCase()) {
+    throw new Error(`Recipient Mismatch: Transaction paid ${recipient}, which does not match platform custody address ${expectedRecipient}.`);
   }
 
   return {
@@ -173,8 +198,10 @@ async function verifyBitcoinTransaction(txHash, expectedRecipient = null) {
         primaryRecipient = match.addr;
       }
     }
-    // Default to first output or total non-change output
-    if (totalSatoshis === 0) {
+    if (expectedRecipient && totalSatoshis === 0) {
+      throw new Error(`Recipient Mismatch: No output in this Bitcoin transaction pays custody address ${expectedRecipient}.`);
+    }
+    if (!expectedRecipient && totalSatoshis === 0) {
       totalSatoshis = txData.out[0].value;
       primaryRecipient = txData.out[0].addr || 'SegWit/Taproot Output';
     }
@@ -228,29 +255,53 @@ async function verifyTronTransaction(txHash, expectedRecipient = null) {
   let amountCrypto = 0;
   let recipient = 'Tron Destination';
 
-  // Check contract type
+  // Official Tron Mainnet USDT TRC-20 contract (TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t -> 41a614f803b6fd780986a42c78ec9c7f77e6ded13c)
+  const OFFICIAL_TRON_USDT_HEX = '41a614f803b6fd780986a42c78ec9c7f77e6ded13c';
   const contract = tx.raw_data?.contract?.[0];
+  let recipientHex = '';
+
   if (contract?.type === 'TriggerSmartContract') {
-    // TRC-20 smart contract call (usually USDT)
-    symbol = 'USDT';
-    const data = contract.parameter?.value?.data || '';
-    if (data.startsWith('a9059cbb') && data.length >= 72) {
-      // Decode uint256 amount from hex
-      const hexAmount = data.slice(72);
-      amountCrypto = Number(BigInt('0x' + hexAmount)) / 1e6; // USDT TRC-20 has 6 decimals
+    const contractAddrHex = String(contract.parameter?.value?.contract_address || '').toLowerCase();
+    if (contractAddrHex !== OFFICIAL_TRON_USDT_HEX) {
+      throw new Error('Unsupported TRC-20 contract. Only official Tron Mainnet USDT transfers are accepted.');
     }
+    symbol = 'USDT';
+    const data = String(contract.parameter?.value?.data || '').toLowerCase();
+    if (!data.startsWith('a9059cbb') || data.length < 136) {
+      throw new Error('Tron transaction is not a valid TRC-20 transfer.');
+    }
+    // transfer(address,uint256): bytes 4..36 contain 20-byte address in last 40 hex chars (slice 32..72), prefixed with 0x41
+    recipientHex = '41' + data.slice(32, 72);
+    recipient = recipientHex;
+    const hexAmount = data.slice(72, 136);
+    amountCrypto = Number(BigInt('0x' + hexAmount)) / 1e6;
   } else if (contract?.type === 'TransferContract') {
-    // Native TRX
     symbol = 'TRX';
+    recipientHex = String(contract.parameter?.value?.to_address || '').toLowerCase();
+    recipient = recipientHex;
     const amountSun = contract.parameter?.value?.amount || 0;
     amountCrypto = amountSun / 1e6;
+  } else {
+    throw new Error('Unsupported Tron transaction type.');
+  }
+
+  if (amountCrypto <= 0) {
+    throw new Error('Tron transaction contains 0 transferable value.');
+  }
+
+  if (expectedRecipient) {
+    const expectedHex = tronBase58ToHex(expectedRecipient);
+    if (!expectedHex || recipientHex !== expectedHex) {
+      throw new Error(`Recipient Mismatch: Tron transfer recipient does not match platform custody address ${expectedRecipient}.`);
+    }
+    recipient = expectedRecipient;
   }
 
   return {
     verified: true,
     network: 'Tron (TRC-20)',
     symbol,
-    amountCrypto: amountCrypto > 0 ? amountCrypto : 100, // fallback to standard if parameter compressed
+    amountCrypto,
     confirmations: 12,
     recipient,
     txHash: cleanHash
@@ -638,7 +689,10 @@ async function checkTransactionStatus({ currency, txHash, expectedAddress, amoun
               recipient = m.scriptpubkey_address;
             }
           }
-          if (totalSatoshis === 0) {
+          if (expectedAddress && totalSatoshis === 0) {
+            return { status: 'failed', verified: false, confirmations: 0, requiredConfirmations: 1, network: 'Bitcoin Mainnet', txHash: cleanHash, message: 'Recipient Mismatch: Bitcoin transaction does not pay the custody address.' };
+          }
+          if (!expectedAddress && totalSatoshis === 0) {
             totalSatoshis = tx.vout[0].value;
             recipient = tx.vout[0].scriptpubkey_address || 'Bitcoin Output';
           }
@@ -815,12 +869,15 @@ async function checkTransactionStatus({ currency, txHash, expectedAddress, amoun
         symbol = 'USDC';
         amountCrypto = Number(rawAmount) / 1e6;
       } else {
-        symbol = 'TOKEN';
-        amountCrypto = Number(rawAmount) / 1e18;
+        return { status: 'failed', verified: false, confirmations: 0, requiredConfirmations: 1, network: 'Ethereum Mainnet', txHash: ethCleanHash, message: 'Unsupported ERC-20 token contract.' };
       }
     } else {
       symbol = 'ETH';
       amountCrypto = parseInt(tx.value, 16) / 1e18;
+    }
+
+    if (expectedAddress && recipient.toLowerCase() !== expectedAddress.trim().toLowerCase()) {
+      return { status: 'failed', verified: false, confirmations: 0, requiredConfirmations: 1, network: 'Ethereum Mainnet', txHash: ethCleanHash, message: 'Recipient Mismatch: Transaction does not pay the platform custody address.' };
     }
 
     let usdValuation = 0;

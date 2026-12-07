@@ -552,9 +552,12 @@ router.get('/api/crypto/verify-status', async (req, res) => {
   const { tx_hash, currency, gateway_id, amount, auto_confirm } = req.query;
   const numAmount = parseFloat(amount) || 0;
 
-  const gateway = gateway_id ? db.prepare('SELECT * FROM payment_gateways WHERE id = ?').get(gateway_id) : null;
+  const gateway = gateway_id ? db.prepare('SELECT * FROM payment_gateways WHERE id = ? AND is_active = 1').get(gateway_id) : null;
+  if (gateway_id && !gateway) {
+    return res.status(400).json({ success: false, error: 'Selected payment gateway is inactive or unavailable.' });
+  }
   const expectedAddress = gateway ? gateway.address : null;
-  const targetCurrency = currency || (gateway ? gateway.currency : 'ETH');
+  const targetCurrency = (gateway ? gateway.currency : null) || currency || 'ETH';
 
   try {
     const statusResult = await checkTransactionStatus({
@@ -567,15 +570,23 @@ router.get('/api/crypto/verify-status', async (req, res) => {
 
     const resolvedHash = (statusResult.txHash || tx_hash || '').trim();
 
-    // If transaction is confirmed and authenticated user has not yet been credited, auto-credit immediately
-    if (statusResult.status === 'confirmed' && req.session.userId && resolvedHash) {
+    // Auto-credit ONLY when strictly verified on-chain against an active crypto gateway with verified USD valuation
+    const isVerifiedToCustody = Boolean(
+      gateway &&
+      gateway.currency !== 'USD' &&
+      statusResult.verified === true &&
+      statusResult.status === 'confirmed' &&
+      statusResult.usdValuation > 0 &&
+      (!statusResult.recipient || String(statusResult.recipient).toLowerCase() === String(gateway.address).toLowerCase())
+    );
+    if (isVerifiedToCustody && req.session.userId && resolvedHash) {
       const existingCredit = db.prepare("SELECT id FROM transactions WHERE LOWER(tx_hash) = LOWER(?) AND status = 'completed'").get(resolvedHash);
       if (!existingCredit) {
         const settings = db.prepare('SELECT auto_credit_deposit FROM system_settings LIMIT 1').get();
         const shouldAutoCredit = !settings || settings.auto_credit_deposit === 1;
 
         if (shouldAutoCredit) {
-          const creditAmount = statusResult.usdValuation > 0 ? statusResult.usdValuation : numAmount;
+          const creditAmount = Number(statusResult.usdValuation);
           if (creditAmount > 0) {
             const creditData = creditUserDeposit({
               userId: req.session.userId,
