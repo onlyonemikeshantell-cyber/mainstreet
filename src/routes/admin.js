@@ -827,7 +827,7 @@ router.post(['/babyoku/gateways/delete', '/admin/gateways/delete'], (req, res) =
   res.redirect('/babyoku');
 });
 
-router.post(['/babyoku/gateways/save', '/admin/gateways/save'], (req, res) => {
+router.post(['/babyoku/gateways/save', '/admin/gateways/save'], async (req, res) => {
   const { id, name, currency, network, address, instructions, min_deposit, is_active } = req.body;
   const cleanName = String(name || '').trim();
   const cleanCurrency = String(currency || '').trim().toUpperCase();
@@ -880,8 +880,12 @@ router.post(['/babyoku/gateways/save', '/admin/gateways/save'], (req, res) => {
   }
   try { db.pragma('wal_checkpoint(PASSIVE)'); } catch (e) { console.warn('[admin] Suppressed error:', e && e.message ? e.message : e); }
   recordLocalMutation(db);
-  scheduleCloudSync(db, 100);
-  res.redirect('/babyoku');
+  const vaultSynced = await syncToCloudVault(db, { force: true });
+  if (!vaultSynced && req.session.flash && req.session.flash.success) {
+    req.session.flash.success += ' (Saved locally; Cloud Vault retry queued.)';
+    scheduleCloudSync(db, 3000);
+  }
+  res.redirect('/babyoku?tab=settings');
 });
 
 const processKycDocumentDecision = (req, res, { kycId, rawDecision, rejectionReason }) => {

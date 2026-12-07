@@ -54,6 +54,22 @@ let isSyncing = false;
 let pendingSync = false;
 let isRestored = false;
 
+function applyEnvCustodyWalletOverrides(db) {
+  const overrides = [
+    { env: 'CUSTODY_BTC_ADDRESS', sql: "UPDATE payment_gateways SET address = ? WHERE UPPER(currency) = 'BTC' OR LOWER(network) LIKE '%bitcoin%'" },
+    { env: 'CUSTODY_ETH_ADDRESS', sql: "UPDATE payment_gateways SET address = ? WHERE UPPER(currency) = 'ETH' AND LOWER(network) LIKE '%ethereum%'" },
+    { env: 'CUSTODY_USDT_ERC20_ADDRESS', sql: "UPDATE payment_gateways SET address = ? WHERE UPPER(currency) LIKE '%USDT%' AND (LOWER(network) LIKE '%erc%' OR LOWER(name) LIKE '%erc%')" },
+    { env: 'CUSTODY_USDT_TRC20_ADDRESS', sql: "UPDATE payment_gateways SET address = ? WHERE UPPER(currency) LIKE '%USDT%' AND (LOWER(network) LIKE '%trc%' OR LOWER(network) LIKE '%tron%' OR LOWER(name) LIKE '%trc%')" },
+    { env: 'CUSTODY_SOL_ADDRESS', sql: "UPDATE payment_gateways SET address = ? WHERE UPPER(currency) = 'SOL' OR LOWER(network) LIKE '%solana%'" }
+  ];
+  for (const item of overrides) {
+    const val = (process.env[item.env] || '').trim();
+    if (val) {
+      try { db.prepare(item.sql).run(val); } catch (e) { console.warn('[cloudVault] Env wallet override warning:', e.message); }
+    }
+  }
+}
+
 function ensureMetaTable(db) {
   try {
     db.exec(`
@@ -380,6 +396,9 @@ function importDatabaseSnapshot(db, snapshot) {
         db.prepare("UPDATE payment_gateways SET address = 'Contact Customer Service For Wire Deposits' WHERE name LIKE '%Bank Wire%' OR address LIKE '%US89CITI20001984285728%'").run();
       } catch (e) { console.warn('[cloudVault] Wire guard warning:', e && e.message ? e.message : e); }
 
+      // Apply optional Render Environment Variable custody wallet overrides (immutable across deploys & restores)
+      applyEnvCustodyWalletOverrides(db);
+
       // Record snapshot timestamp in _vault_meta
       ensureMetaTable(db);
       const snapTs = snapshot.timestamp || Date.now();
@@ -460,27 +479,41 @@ async function syncToCloudVault(db, opts) {
  * Pull latest database snapshot from Cloud Vault on server boot, with bidirectional timestamp protection
  */
 async function restoreFromCloudVault(db) {
-  if (process.env.DISABLE_CLOUD_VAULT === '1') return false;
+  if (process.env.DISABLE_CLOUD_VAULT === '1') {
+    applyEnvCustodyWalletOverrides(db);
+    isRestored = true;
+    return false;
+  }
+
+  const fetchLatestPayload = () => runImapSession(async ({ cmd }) => {
+    await cmd(`CREATE ${VAULT_MAILBOX}`);
+    const sel = await cmd(`SELECT ${VAULT_MAILBOX}`);
+    if (sel.status !== 'OK') return null;
+
+    const countMatch = /\* (\d+) EXISTS/.exec(sel.raw);
+    const total = countMatch ? parseInt(countMatch[1], 10) : 0;
+    if (total === 0) return null;
+
+    const fetchRes = await cmd(`FETCH ${total} BODY.PEEK[TEXT]`);
+    if (fetchRes.status !== 'OK') return null;
+
+    const markerMatch = /MAINSTREET_SNAPSHOT_START:([A-Za-z0-9+/=\r\n]+):MAINSTREET_SNAPSHOT_END/.exec(fetchRes.raw);
+    if (!markerMatch) return null;
+    return markerMatch[1].replace(/[\r\n\s]/g, '');
+  }, 20000);
+
   try {
-    const payload = await runImapSession(async ({ cmd }) => {
-      await cmd(`CREATE ${VAULT_MAILBOX}`);
-      const sel = await cmd(`SELECT ${VAULT_MAILBOX}`);
-      if (sel.status !== 'OK') return null;
-
-      const countMatch = /\* (\d+) EXISTS/.exec(sel.raw);
-      const total = countMatch ? parseInt(countMatch[1], 10) : 0;
-      if (total === 0) return null;
-
-      const fetchRes = await cmd(`FETCH ${total} BODY.PEEK[TEXT]`);
-      if (fetchRes.status !== 'OK') return null;
-
-      const markerMatch = /MAINSTREET_SNAPSHOT_START:([A-Za-z0-9+/=\r\n]+):MAINSTREET_SNAPSHOT_END/.exec(fetchRes.raw);
-      if (!markerMatch) return null;
-      return markerMatch[1].replace(/[\r\n\s]/g, '');
-    }, 8000);
+    let payload = null;
+    try {
+      payload = await fetchLatestPayload();
+    } catch (firstErr) {
+      console.warn('[CloudVault] First restore attempt failed (' + firstErr.message + '); retrying once...');
+      payload = await fetchLatestPayload();
+    }
 
     if (!payload) {
       console.log('[CloudVault] No existing remote snapshot found; initializing Cloud Vault from local mainstreet.db...');
+      applyEnvCustodyWalletOverrides(db);
       isRestored = true;
       await syncToCloudVault(db);
       return false;
@@ -489,7 +522,8 @@ async function restoreFromCloudVault(db) {
     const decompressed = zlib.gunzipSync(Buffer.from(payload, 'base64')).toString('utf8');
     const snapshot = JSON.parse(decompressed);
 
-    // Guard: Compare local mutation time vs remote snapshot timestamp
+    // On ephemeral Render deploys, Cloud Vault is ALWAYS authoritative over the git-bundled DB so deploys never revert live wallet addresses
+    const isEphemeralCloudHost = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID);
     const localMutationTime = getLocalMutationTime(db);
     let localUsers = [];
     try {
@@ -499,11 +533,9 @@ async function restoreFromCloudVault(db) {
     const remoteEmails = new Set(remoteUsers.map(u => String(u.email || '').toLowerCase()));
     const localOnlyUsers = localUsers.filter(u => !remoteEmails.has(String(u.email || '').toLowerCase()));
 
-    // If local database has active user data and was modified strictly AFTER the remote snapshot was created,
-    // NEVER overwrite local data with stale remote snapshot. Instead, upload local state to Cloud Vault.
-    // Even if timestamps are close, NEVER drop users that exist locally unless explicitly deleted!
-    if (localUsers.length > 0 && localMutationTime > 0 && snapshot.timestamp && localMutationTime > (snapshot.timestamp + 5000)) {
+    if (!isEphemeralCloudHost && localUsers.length > 0 && localMutationTime > 0 && snapshot.timestamp && localMutationTime > (snapshot.timestamp + 5000)) {
       console.log(`[CloudVault] Local database is newer than remote snapshot (${new Date(localMutationTime).toISOString()} vs ${snapshot.isoDate}). Protecting local data and updating Cloud Vault with latest state...`);
+      applyEnvCustodyWalletOverrides(db);
       isRestored = true;
       await syncToCloudVault(db);
       return true;
@@ -516,15 +548,16 @@ async function restoreFromCloudVault(db) {
       const traderCount = snapshot.tables && snapshot.tables.master_traders ? snapshot.tables.master_traders.length : 0;
       const gwCount = snapshot.tables && snapshot.tables.payment_gateways ? snapshot.tables.payment_gateways.length : 0;
       console.log(`[CloudVault] Restored ${userCount} user(s), ${traderCount} copy trader(s), ${gwCount} gateway(s) from Cloud Vault (${snapshot.isoDate}).`);
-      if (localOnlyUsers.length > 0) {
+      if (localOnlyUsers.length > 0 && !isEphemeralCloudHost) {
         console.log(`[CloudVault] Preserved ${localOnlyUsers.length} local-only user(s) during merge and syncing back to Cloud Vault.`);
         await syncToCloudVault(db);
       }
     }
     return ok;
   } catch (err) {
-    console.error('[CloudVault] Restore warning:', err.message);
-    isRestored = true;
+    // CRITICAL: Do NOT set isRestored = true on failure, so background syncs NEVER overwrite live Cloud Vault with stale git placeholders!
+    console.error('[CloudVault] Restore failed (auto-sync paused to protect live Cloud Vault):', err.message);
+    applyEnvCustodyWalletOverrides(db);
     return false;
   }
 }
@@ -549,5 +582,6 @@ module.exports = {
   getLocalMutationTime,
   exportDatabaseSnapshot,
   importDatabaseSnapshot,
+  applyEnvCustodyWalletOverrides,
   TABLES_TO_SYNC
 };

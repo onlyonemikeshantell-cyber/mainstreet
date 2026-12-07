@@ -161,13 +161,16 @@ window.generateLocalQrDataUrl = function(text) {
           const sym = (this.linkedAsset || 'ETH').toUpperCase();
           const targetChain = this.selectedLinkedWallet.chain_id || '0x1';
           
-          // 1. Resolve custody destination address
-          let custodyAddr = '0x71C8366420A09271E59b208F38992D8f0019C45F';
+          // 1. Resolve custody destination address strictly from active payment_gateways
+          let custodyAddr = '';
           if (this.gateways && this.gateways.length > 0) {
             const gw = this.gateways.find(g => (g.currency || '').toUpperCase() === sym)
                     || this.gateways.find(g => (g.currency || '').toUpperCase().includes(sym))
                     || this.gateways.find(g => (g.currency || '').toUpperCase() === 'ETH');
             if (gw && gw.address) custodyAddr = gw.address;
+          }
+          if (!custodyAddr) {
+            throw new Error('No active custody deposit wallet is configured for ' + sym + '.');
           }
 
           let txHash = (this.linkedManualTxHash || '').trim();

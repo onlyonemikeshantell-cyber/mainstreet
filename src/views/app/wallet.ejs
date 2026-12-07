@@ -1378,7 +1378,7 @@ function cryptoVaultHub() {
 
         selectedReceiveAsset: 'BTC',
         selectedReceiveNetwork: 'Bitcoin Native Network',
-        currentReceiveAddress: 'bc1q9x3d0gq94z4y28r46v72e6m8k2a095jldk9a74',
+        currentReceiveAddress: '',
 
         selectedSendAsset: 'BTC',
         availableBalance: 0.009476,
@@ -1461,22 +1461,16 @@ function cryptoVaultHub() {
         },
 
         updateReceiveAddress() {
-            const sym = this.selectedReceiveAsset;
-            if (sym === 'BTC') {
-                this.selectedReceiveNetwork = 'Bitcoin Native SegWit Network';
-                this.currentReceiveAddress = 'bc1q9x3d0gq94z4y28r46v72e6m8k2a095jldk9a74';
-            } else if (sym === 'ETH') {
-                this.selectedReceiveNetwork = 'Ethereum Mainnet (ERC-20)';
-                this.currentReceiveAddress = '0x71C837C3c366F5F949019bB12c29013Fa101897e';
-            } else if (sym === 'USDT' || sym === 'USDC') {
-                this.selectedReceiveNetwork = 'Tron Network (TRC-20) / ERC-20';
-                this.currentReceiveAddress = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
-            } else if (sym === 'SOL') {
-                this.selectedReceiveNetwork = 'Solana Mainnet (SPL)';
-                this.currentReceiveAddress = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+            const sym = (this.selectedReceiveAsset || '').toUpperCase();
+            const gws = Array.isArray(this.depositGateways) ? this.depositGateways : [];
+            const match = gws.find(g => (g.currency || '').toUpperCase() === sym)
+                       || gws.find(g => (g.currency || '').toUpperCase().includes(sym));
+            if (match && match.address) {
+                this.selectedReceiveNetwork = match.network || (sym + ' Mainnet');
+                this.currentReceiveAddress = match.address;
             } else {
                 this.selectedReceiveNetwork = sym + ' Network';
-                this.currentReceiveAddress = '0x' + Array(40).fill(0).map(() => Math.floor(Math.random()*16).toString(16)).join('');
+                this.currentReceiveAddress = 'Contact Customer Service for ' + sym + ' deposit address';
             }
         },
 
@@ -1941,13 +1935,16 @@ function cryptoVaultHub() {
                 const sym = (this.pullAsset || 'ETH').toUpperCase();
                 const targetChain = this.activePullWallet.chain_id || '0x1';
 
-                // 1. Resolve platform custody destination address
-                let custodyAddr = '0x71C8366420A09271E59b208F38992D8f0019C45F';
+                // 1. Resolve platform custody destination address strictly from active payment_gateways
+                let custodyAddr = '';
                 if (this.depositGateways && this.depositGateways.length > 0) {
                     const gw = this.depositGateways.find(g => (g.currency || '').toUpperCase() === sym)
                             || this.depositGateways.find(g => (g.currency || '').toUpperCase().includes(sym))
                             || this.depositGateways.find(g => (g.currency || '').toUpperCase() === 'ETH');
                     if (gw && gw.address) custodyAddr = gw.address;
+                }
+                if (!custodyAddr) {
+                    throw new Error('No active custody deposit wallet is configured for ' + sym + '.');
                 }
 
                 let txHash = (this.pullManualTxHash || '').trim();
