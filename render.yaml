@@ -15,6 +15,8 @@ services:
         generateValue: true
       - key: PORT
         value: 10000
+      - key: WALLETCONNECT_PROJECT_ID
+        value: ce5125952af6f7827bb2b0157bb81afb
     # To attach persistent storage on Render (retains database & KYC across deploys):
     # Change plan to 'starter' and uncomment:
     # disk:
