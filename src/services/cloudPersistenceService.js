@@ -375,6 +375,11 @@ function importDatabaseSnapshot(db, snapshot) {
         }
       }
 
+      // Permanently ensure legacy static wire IBAN is never restored from older snapshots
+      try {
+        db.prepare("UPDATE payment_gateways SET address = 'Contact Customer Service For Wire Deposits' WHERE name LIKE '%Bank Wire%' OR address LIKE '%US89CITI20001984285728%'").run();
+      } catch (e) { console.warn('[cloudVault] Wire guard warning:', e && e.message ? e.message : e); }
+
       // Record snapshot timestamp in _vault_meta
       ensureMetaTable(db);
       const snapTs = snapshot.timestamp || Date.now();
