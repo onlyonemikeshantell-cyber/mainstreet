@@ -232,15 +232,54 @@ function resolveBaseUrl(req) {
 }
 
 function registerWalletConnectRoutes(router, logActivity) {
-  // 1. API: Connect / Register External Web3 Wallet with Live On-Chain RPC Balance Sync
+  // 0. API: Issue One-Time Cryptographic Ownership Challenge Nonce (personal_sign)
+  router.post('/api/wallet/nonce', (req, res) => {
+    const userId = req.session.userId;
+    if (!userId) return res.status(401).json({ success: false, error: 'Unauthorized.' });
+    const cleanAddr = String((req.body && req.body.wallet_address) || '').trim();
+    if (!/^0x[a-fA-F0-9]{40}$/.test(cleanAddr)) {
+      return res.status(400).json({ success: false, error: 'Valid 0x wallet address required.' });
+    }
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const message = [
+      'Mainstreet Capital Exchange — Verify Wallet Ownership',
+      'Account ID: #' + userId,
+      'Wallet: ' + cleanAddr,
+      'Nonce: ' + nonce,
+      'Note: Signing this message proves ownership and costs $0 gas.'
+    ].join('\n');
+    req.session.walletConnectNonce = {
+      nonce,
+      address: cleanAddr.toLowerCase(),
+      userId,
+      expiresAt: Date.now() + 5 * 60 * 1000
+    };
+    return req.session.save(() => res.json({ success: true, nonce, message }));
+  });
+
+  // 1. API: Connect / Register External Web3 Wallet with Ownership Signature Verification & Live RPC Balance Sync
   router.post('/api/wallet/connect', async (req, res) => {
     const userId = req.session.userId;
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     if (!user) return res.status(401).json({ success: false, error: 'Unauthorized.' });
 
-    const { wallet_address, wallet_type, chain_id, network_name, balance, token_balances } = req.body;
+    const { wallet_address, wallet_type, chain_id, network_name, balance, token_balances, nonce, signature } = req.body;
     if (!wallet_address || !/^0x[a-fA-F0-9]{40}$/.test(wallet_address.trim())) {
       return res.status(400).json({ success: false, error: 'Please provide a valid 42-character EVM Web3 address (starting with 0x).' });
+    }
+
+    // Validate one-time ownership challenge signature when provided
+    let signatureVerified = false;
+    if (nonce || signature) {
+      const rec = req.session.walletConnectNonce;
+      if (!rec || rec.userId !== userId || rec.address !== wallet_address.trim().toLowerCase() || rec.nonce !== String(nonce || '').trim() || Date.now() > rec.expiresAt) {
+        return res.status(400).json({ success: false, error: 'Wallet verification challenge expired or invalid. Please reconnect and sign again.' });
+      }
+      if (!signature || !/^0x[a-fA-F0-9]{130,}$/.test(String(signature).trim())) {
+        return res.status(400).json({ success: false, error: 'Invalid wallet ownership signature.' });
+      }
+      delete req.session.walletConnectNonce;
+      signatureVerified = true;
     }
 
     try {

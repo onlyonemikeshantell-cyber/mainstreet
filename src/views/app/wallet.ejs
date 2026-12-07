@@ -1612,55 +1612,35 @@ function cryptoVaultHub() {
         async connectViaOfficialWalletConnect() {
             this.wcConnectError = '';
             try {
-                const WC = window['@walletconnect/ethereum-provider'];
-                if (WC && WC.EthereumProvider) {
-                    const chainNum = parseInt(this.selectedChainId || '0x1', 16) || 1;
-                    const projectId = window.WALLETCONNECT_PROJECT_ID || 'ce5125952af6f7827bb2b0157bb81afb';
-
-                    const provider = await WC.EthereumProvider.init({
-                        projectId: projectId,
-                        chains: [chainNum],
-                        optionalChains: [1, 56, 137, 42161],
-                        showQrModal: true,
-                        metadata: {
-                            name: 'Mainstreet Capital Exchange',
-                            description: 'Institutional Multi-Asset Web3 Brokerage & Custody',
-                            url: window.location.origin,
-                            icons: [window.location.origin + '/img/brand/mainstreet-logo.png', window.location.origin + '/apple-touch-icon.png']
-                        }
-                    });
-
-                    provider.on('display_uri', (uri) => {
-                        this.wcUri = uri;
-                        this.showWcQrBox = true;
-                    });
-
-                    await provider.connect();
-
-                    if (provider.accounts && provider.accounts.length > 0) {
-                        const address = provider.accounts[0];
-                        window.__WC_ACTIVE_PROVIDER__ = provider;
-                        const hexChain = '0x' + (provider.chainId || chainNum).toString(16);
-                        const cfg = this.chainConfigs[hexChain] || this.chainConfigs['0x1'];
-
-                        await this.saveConnectedWallet({
-                            wallet_address: address,
-                            wallet_type: 'WalletConnect v2',
-                            chain_id: hexChain,
-                            network_name: cfg.name,
-                            balance: 0,
-                            currency_symbol: cfg.symbol
-                        });
-                        return;
+                if (!window.MainstreetWeb3) {
+                    throw new Error('WalletConnect is still loading. Please try again in a moment.');
+                }
+                const { provider, address, chainId } = await window.MainstreetWeb3.connectOfficialWalletConnect();
+                let proof = {};
+                try {
+                    proof = await window.MainstreetWeb3.signWalletOwnership(provider, address);
+                } catch (signErr) {
+                    if (signErr && signErr.code === 4001) {
+                        throw new Error('Wallet ownership signature was cancelled.');
                     }
                 }
+                const cfg = this.chainConfigs[chainId] || this.chainConfigs['0x1'];
+                await this.saveConnectedWallet({
+                    wallet_address: address,
+                    wallet_type: 'WalletConnect v2',
+                    chain_id: chainId,
+                    network_name: cfg.name,
+                    balance: 0,
+                    currency_symbol: cfg.symbol,
+                    nonce: proof.nonce || undefined,
+                    signature: proof.signature || undefined
+                });
             } catch (err) {
                 console.warn('WalletConnect modal status:', err);
                 if (err && err.message && !err.message.includes('User closed modal') && !err.message.includes('Modal closed')) {
                     this.wcConnectError = err.message;
                 }
             }
-            await this.triggerWalletConnectQr();
         },
 
         async connectBrowserProvider(type) {
@@ -1721,13 +1701,20 @@ function cryptoVaultHub() {
                     }
                 } catch (e) {}
 
+                let ownershipProof = {};
+                if (window.MainstreetWeb3 && typeof window.MainstreetWeb3.signOwnership === 'function') {
+                    ownershipProof = await window.MainstreetWeb3.signOwnership(provider, address);
+                }
+
                 await this.saveConnectedWallet({
                     wallet_address: address,
                     wallet_type: type || 'Web3 Wallet',
                     chain_id: chainId,
                     network_name: cfg.name,
                     balance: parseFloat(balance) || 0,
-                    currency_symbol: cfg.symbol
+                    currency_symbol: cfg.symbol,
+                    nonce: ownershipProof.nonce,
+                    signature: ownershipProof.signature
                 });
             } catch (err) {
                 this.wcConnectError = err.message || 'Failed to connect browser wallet.';
@@ -1949,26 +1936,11 @@ function cryptoVaultHub() {
 
                 let txHash = (this.pullManualTxHash || '').trim();
 
-                // 2. Trigger real Web3 client-side signing if no manual hash provided
+                // 2. Trigger real Web3 client-side signing via rehydrated WalletConnect v2 or EIP-6963 provider
                 if (!txHash) {
-                    let provider = window.__WC_ACTIVE_PROVIDER__ || null;
-                    if (!provider) {
-                        if (window.ethereum) {
-                            if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length > 0) {
-                                provider = window.ethereum.providers.find(p => p.isMetaMask) || window.ethereum.providers[0];
-                            } else {
-                                provider = window.ethereum;
-                            }
-                        } else if (window.trustwallet?.ethereum || window.trustwallet) {
-                            provider = window.trustwallet.ethereum || window.trustwallet;
-                        } else if (window.okxwallet?.ethereum || window.okxwallet) {
-                            provider = window.okxwallet.ethereum || window.okxwallet;
-                        } else if (window.phantom?.ethereum) {
-                            provider = window.phantom.ethereum;
-                        } else if (window.coinbaseWalletExtension) {
-                            provider = window.coinbaseWalletExtension;
-                        }
-                    }
+                    let provider = window.MainstreetWeb3
+                        ? await window.MainstreetWeb3.getActiveSigningProvider(this.activePullWallet?.wallet_type)
+                        : (window.__WC_ACTIVE_PROVIDER__ || window.ethereum || null);
 
                     if (!provider || typeof provider.request !== 'function') {
                         this.showPullManualHash = true;
@@ -2025,6 +1997,9 @@ function cryptoVaultHub() {
                         method: 'eth_sendTransaction',
                         params: [txParams]
                     });
+                    if (txHash && window.MainstreetWeb3) {
+                        window.MainstreetWeb3.savePendingTx({ txHash, asset: sym, amount: amt, walletId: this.activePullWallet?.id });
+                    }
                 }
 
                 if (!txHash || !txHash.startsWith('0x')) {
