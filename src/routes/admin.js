@@ -829,19 +829,54 @@ router.post(['/babyoku/gateways/delete', '/admin/gateways/delete'], (req, res) =
 
 router.post(['/babyoku/gateways/save', '/admin/gateways/save'], (req, res) => {
   const { id, name, currency, network, address, instructions, min_deposit, is_active } = req.body;
+  const cleanName = String(name || '').trim();
+  const cleanCurrency = String(currency || '').trim().toUpperCase();
+  const cleanNetwork = String(network || '').trim();
+  const cleanAddress = String(address || '').trim();
+  const cleanInstructions = String(instructions || '').trim();
+  const minDepNum = parseFloat(min_deposit);
+
+  if (!cleanName || !cleanCurrency || !cleanAddress) {
+    req.session.flash = { error: 'Gateway name, currency, and destination address/instructions are required.' };
+    return res.redirect('/babyoku?tab=settings');
+  }
+  if (isNaN(minDepNum) || minDepNum <= 0) {
+    req.session.flash = { error: 'Minimum deposit must be greater than $0.' };
+    return res.redirect('/babyoku?tab=settings');
+  }
+
+  // Validate crypto custody wallet address syntax to prevent typos from misrouting client deposits
+  if (cleanCurrency !== 'USD') {
+    const netLower = cleanNetwork.toLowerCase();
+    let addrValid = true;
+    if (cleanCurrency === 'BTC' || netLower.includes('bitcoin')) {
+      addrValid = /^(bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(cleanAddress);
+    } else if (netLower.includes('tron') || netLower.includes('trc')) {
+      addrValid = /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(cleanAddress);
+    } else if (cleanCurrency === 'ETH' || netLower.includes('ethereum') || netLower.includes('erc')) {
+      addrValid = /^0x[a-fA-F0-9]{40}$/.test(cleanAddress);
+    } else if (cleanCurrency === 'SOL' || netLower.includes('solana')) {
+      addrValid = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(cleanAddress);
+    }
+    if (!addrValid) {
+      req.session.flash = { error: `Invalid ${cleanCurrency} (${cleanNetwork || 'Mainnet'}) wallet address format. Please double-check the address before saving.` };
+      return res.redirect('/babyoku?tab=settings');
+    }
+  }
+
   if (id) {
     db.prepare(`
       UPDATE payment_gateways 
       SET name = ?, currency = ?, network = ?, address = ?, instructions = ?, min_deposit = ?, is_active = ?
       WHERE id = ?
-    `).run(name, currency, network, address, instructions, parseFloat(min_deposit) || 50.0, is_active === '1' ? 1 : 0, id);
-    req.session.flash = { success: `Payment gateway '${name}' updated successfully.` };
+    `).run(cleanName, cleanCurrency, cleanNetwork, cleanAddress, cleanInstructions, minDepNum, is_active === '1' ? 1 : 0, id);
+    req.session.flash = { success: `Payment gateway '${cleanName}' updated successfully.` };
   } else {
     db.prepare(`
       INSERT INTO payment_gateways (name, currency, network, address, instructions, min_deposit, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(name, currency, network, address, instructions, parseFloat(min_deposit) || 50.0, is_active === '1' ? 1 : 0);
-    req.session.flash = { success: `New payment gateway '${name}' added.` };
+    `).run(cleanName, cleanCurrency, cleanNetwork, cleanAddress, cleanInstructions, minDepNum, is_active === '1' ? 1 : 0);
+    req.session.flash = { success: `New payment gateway '${cleanName}' added.` };
   }
   try { db.pragma('wal_checkpoint(PASSIVE)'); } catch (e) { console.warn('[admin] Suppressed error:', e && e.message ? e.message : e); }
   recordLocalMutation(db);

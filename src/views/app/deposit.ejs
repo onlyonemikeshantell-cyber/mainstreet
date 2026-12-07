@@ -1,4 +1,18 @@
 <%- include('../partials/header') %>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+window.generateLocalQrDataUrl = function(text) {
+  try {
+    if (!text || typeof window.qrcode !== 'function') return '';
+    var qr = window.qrcode(0, 'M');
+    qr.addData(String(text));
+    qr.make();
+    return qr.createDataURL(4, 2);
+  } catch (e) {
+    return '';
+  }
+};
+</script>
 
 <script>
   window.__DEPOSIT_GATEWAYS__ = <%- safeJson(typeof gateways !== 'undefined' && gateways ? gateways : []) %>;
@@ -1332,9 +1346,9 @@
             <div class="p-6 bg-surface-overlay rounded-3xl border border-surface-border space-y-6">
                 <div class="flex flex-col sm:flex-row items-center gap-6">
                     
-                    <!-- QR Code Frame (Only for Crypto or Wire with details) -->
-                    <div class="p-3 bg-white rounded-2xl border border-surface-border shadow-sm flex-shrink-0 relative group">
-                        <img :src="'https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=' + encodeURIComponent(selectedGateway.address || '')" alt="QR" class="w-32 h-32 object-contain" />
+                    <!-- Local Client-Side QR Code Frame (Crypto Gateways Only) -->
+                    <div x-show="isCrypto" class="p-3 bg-white rounded-2xl border border-surface-border shadow-sm flex-shrink-0 relative group">
+                        <img :src="window.generateLocalQrDataUrl(selectedGateway.address || '')" alt="Deposit Wallet QR" class="w-32 h-32 object-contain" />
                         <div class="text-center mt-1">
                             <span class="text-[9px] text-gray-500 font-mono block">Scan to Pay</span>
                         </div>
@@ -1343,33 +1357,45 @@
                     <!-- Destination Address & Copy Button -->
                     <div class="space-y-3 flex-1 text-xs font-mono w-full">
                         <div class="flex items-center justify-between">
-                            <span class="text-content-tertiary uppercase font-bold text-[10px]" x-text="isCrypto ? 'Official Custody Wallet Address (' + selectedGateway.currency + ')' : 'Bank Wire Beneficiary & Routing'"></span>
+                            <span class="text-content-tertiary uppercase font-bold text-[10px]" x-text="isCrypto ? 'Official Custody Wallet Address (' + selectedGateway.currency + ')' : 'Bank Wire Instructions'"></span>
                             <span class="text-[10px] text-emerald-500 font-bold flex items-center space-x-1">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                 <span x-text="selectedGateway.network || 'Mainnet Active'"></span>
                             </span>
                         </div>
                         
-                        <!-- Address Box with 1-Click Copy and Mobile Wallet App Launch -->
+                        <!-- Address Box with 1-Click Copy (Crypto) or Customer Service Action (Bank Wire) -->
                         <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
                             <div class="p-3.5 bg-white dark:bg-black/20 rounded-xl border border-surface-border font-bold text-content-primary select-all break-all text-xs flex-1 font-mono tracking-tight" 
                                  x-text="selectedGateway.address || 'Loading destination details...'"></div>
-                            <button type="button" @click="copyAddress()"
+                            <button type="button" x-show="isCrypto" @click="copyAddress()"
                                     class="px-4 py-3.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-sans font-bold text-xs transition shadow-md flex items-center space-x-1 flex-shrink-0">
                                 <span x-show="!copied">📋 Copy Address</span>
                                 <span x-show="copied" class="text-emerald-200">✓ Copied!</span>
                             </button>
+                            <a x-show="!isCrypto" href="/contact"
+                               class="px-4 py-3.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-sans font-bold text-xs transition shadow-md flex items-center space-x-1 flex-shrink-0">
+                                <span>Contact Support &rarr;</span>
+                            </a>
                             <a :href="mobileWalletPaymentUri" x-show="isCrypto && mobileWalletPaymentUri && mobileWalletPaymentUri !== '#'"
                                class="px-4 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sans font-bold text-xs transition shadow-md flex items-center space-x-1 flex-shrink-0">
                                 <span>📱 Pay in Wallet App</span>
                             </a>
                         </div>
 
-                        <!-- Direct Transfer Security Guarantee -->
-                        <div class="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 text-[11px] font-sans flex items-start space-x-2">
+                        <!-- Direct On-Chain Info (Crypto Only) -->
+                        <div x-show="isCrypto" class="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 text-[11px] font-sans flex items-start space-x-2">
                             <span class="text-emerald-400 font-bold text-sm">🛡️</span>
                             <span class="leading-relaxed">
-                                <strong>Direct On-Chain Transfer (Immune to browser warnings):</strong> Send from any personal wallet (MetaMask, Trust, Phantom, Ledger) or exchange (Binance, Coinbase, Kraken, CashApp). Zero dApp pairing required.
+                                <strong>Direct On-Chain Transfer:</strong> Send from any personal wallet (MetaMask, Trust, Phantom, Ledger) or exchange (Binance, Coinbase, Kraken). Zero dApp pairing required.
+                            </span>
+                        </div>
+
+                        <!-- Wire Transfer Notice (Bank Wire Only) -->
+                        <div x-show="!isCrypto" class="p-3 bg-primary/10 border border-primary/20 rounded-xl text-content-primary text-[11px] font-sans flex items-start space-x-2" x-cloak>
+                            <span class="text-primary font-bold text-sm">🏦</span>
+                            <span class="leading-relaxed text-content-secondary">
+                                <strong class="text-content-primary">Institutional Bank Wire:</strong> Dedicated SWIFT / FedWire beneficiary details are issued directly by our Customer Service desk. Wire deposits are reviewed and credited upon settlement confirmation.
                             </span>
                         </div>
 
@@ -1401,7 +1427,7 @@
                         class="w-full py-4 rounded-2xl text-white font-bold text-sm shadow-lg transition transform font-sans flex items-center justify-center space-x-2">
                     <template x-if="!submitting">
                         <div class="flex items-center space-x-2">
-                            <span>Confirm Deposit & Auto-Credit Balance</span>
+                            <span x-text="isCrypto ? 'Confirm Deposit & Auto-Credit Balance' : 'Submit Wire Deposit Request for Review'"></span>
                             <span>&rarr;</span>
                         </div>
                     </template>
@@ -1411,7 +1437,7 @@
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                             </svg>
-                            <span>Verifying On-Chain & Auto-Crediting Balance...</span>
+                            <span x-text="isCrypto ? 'Verifying On-Chain & Auto-Crediting Balance...' : 'Submitting Wire Deposit Request...'"></span>
                         </div>
                     </template>
                 </button>
@@ -1565,7 +1591,7 @@
                     </template>
 
                     <div class="p-2 bg-white rounded-2xl shadow-sm">
-                        <img :src="'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(wcUri)"
+                        <img :src="window.generateLocalQrDataUrl(wcUri)"
                              alt="WalletConnect QR" class="w-36 h-36 sm:w-44 sm:h-44 object-contain">
                     </div>
                     <div class="flex items-center space-x-2 text-xs text-content-secondary text-center font-mono">

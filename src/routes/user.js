@@ -454,6 +454,27 @@ function creditUserDeposit({ userId, creditAmount, onChainResult, gwName, ref, t
   const finalGwName = gwName || (onChainResult?.network ? `${onChainResult.network} (${onChainResult.symbol})` : 'Cryptocurrency Direct');
 
   const execute = db.transaction(() => {
+    const cleanHash = String(txHash || '').trim();
+    if (cleanHash && cleanHash !== 'Direct Blockchain Confirmation') {
+      const existingGlobal = db.prepare(
+        "SELECT id, user_id, reference, amount FROM transactions WHERE LOWER(tx_hash) = LOWER(?) AND status = 'completed' LIMIT 1"
+      ).get(cleanHash);
+      if (existingGlobal) {
+        if (Number(existingGlobal.user_id) !== Number(user.id)) {
+          throw new Error('This blockchain transaction hash has already been credited to another account.');
+        }
+        const curUser = db.prepare('SELECT balance, equity FROM users WHERE id = ?').get(user.id);
+        return {
+          reference: existingGlobal.reference || ('DEP-' + existingGlobal.id),
+          newBalance: Number(curUser.balance || 0),
+          newEquity: Number(curUser.equity || curUser.balance || 0),
+          amount: Number(existingGlobal.amount || creditAmount),
+          alreadyCredited: true
+        };
+      }
+    }
+
+    const freshUser = db.prepare('SELECT balance, equity FROM users WHERE id = ?').get(user.id);
     const txDesc = onChainResult && onChainResult.mode === 'live_blockchain'
       ? `Verified on ${onChainResult.network}: Transferred ${onChainResult.amountCrypto} ${onChainResult.symbol} (${onChainResult.confirmations} confs)`
       : (proofNotes || `Instant deposit of $${creditAmount.toLocaleString()} via ${finalGwName}`);
@@ -473,8 +494,8 @@ function creditUserDeposit({ userId, creditAmount, onChainResult, gwName, ref, t
     );
 
     // 2. Immediately credit user's trading cash balance and equity
-    const newBal = Number(user.balance) + creditAmount;
-    const newEquity = Number(user.equity) + creditAmount;
+    const newBal = Number(freshUser.balance || 0) + creditAmount;
+    const newEquity = Number(freshUser.equity || freshUser.balance || 0) + creditAmount;
     db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newBal, newEquity, user.id);
 
     // 3. Synchronize USD cash row in user_crypto_balances
@@ -595,7 +616,10 @@ router.get('/api/crypto/verify-status', async (req, res) => {
 router.post('/api/webhooks/crypto-deposit', async (req, res) => {
   const secretHeader = req.headers['x-webhook-secret'] || req.query.secret || req.body.secret;
   const sysSettings = db.prepare('SELECT crypto_webhook_secret, auto_credit_deposit FROM system_settings LIMIT 1').get();
-  const validSecret = process.env.CRYPTO_WEBHOOK_SECRET || sysSettings?.crypto_webhook_secret || 'wh_sec_mainstreet_2026_live';
+  const validSecret = (process.env.CRYPTO_WEBHOOK_SECRET || sysSettings?.crypto_webhook_secret || '').trim();
+  if (!validSecret) {
+    return res.status(503).json({ success: false, error: 'Crypto webhook secret is not configured.' });
+  }
 
   if (!secretHeader || secretHeader !== validSecret) {
     return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or missing webhook secret key.' });
@@ -704,7 +728,15 @@ router.post('/api/webhooks/crypto-deposit', async (req, res) => {
 router.post('/deposit', async (req, res) => {
   const { gateway_id, amount, tx_hash, proof_notes, proof_image } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
-  const gateway = db.prepare('SELECT * FROM payment_gateways WHERE id = ?').get(gateway_id);
+  const gateway = db.prepare('SELECT * FROM payment_gateways WHERE id = ? AND is_active = 1').get(gateway_id);
+  if (!gateway) {
+    const errMsg = 'Selected payment gateway is unavailable or inactive.';
+    if (req.xhr || (req.headers.accept && req.headers.accept.includes('application/json'))) {
+      return res.status(400).json({ success: false, error: errMsg });
+    }
+    req.session.flash = { error: errMsg };
+    return res.redirect('/deposit');
+  }
 
   const numAmount = parseFloat(amount);
   if (isNaN(numAmount) || numAmount <= 0) {
@@ -727,24 +759,32 @@ router.post('/deposit', async (req, res) => {
   const ref = 'DEP-' + Math.floor(100000 + Math.random() * 900000);
   const gwName = gateway ? `${gateway.name} (${gateway.currency})` : 'Cryptocurrency Direct';
 
-  // 0. Check if Live Blockchain Tracker already auto-credited this exact transaction for this user
+  // 0. Global case-insensitive tx_hash replay protection across ALL users
   if (tx_hash && tx_hash.trim()) {
-    const alreadyCreditedForUser = db.prepare(
-      "SELECT id, reference, amount FROM transactions WHERE tx_hash = ? AND user_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1"
-    ).get(tx_hash.trim(), user.id);
+    const existingGlobal = db.prepare(
+      "SELECT id, user_id, reference, amount FROM transactions WHERE LOWER(tx_hash) = LOWER(?) AND status = 'completed' ORDER BY id DESC LIMIT 1"
+    ).get(tx_hash.trim());
 
-    if (alreadyCreditedForUser) {
+    if (existingGlobal) {
+      if (Number(existingGlobal.user_id) !== Number(user.id)) {
+        const errMsg = 'This transaction hash has already been credited to another account.';
+        if (req.xhr || (req.headers.accept && req.headers.accept.includes('application/json'))) {
+          return res.status(400).json({ success: false, error: errMsg });
+        }
+        req.session.flash = { error: errMsg };
+        return res.redirect('/deposit');
+      }
       if (req.xhr || (req.headers.accept && req.headers.accept.includes('application/json'))) {
         return res.json({
           success: true,
-          reference: alreadyCreditedForUser.reference || `DEP-${alreadyCreditedForUser.id}`,
-          amount: alreadyCreditedForUser.amount,
+          reference: existingGlobal.reference || `DEP-${existingGlobal.id}`,
+          amount: existingGlobal.amount,
           newBalance: user.balance,
           message: 'Deposit verified and auto-credited to balance instantly!'
         });
       }
       req.session.flash = {
-        success: `Deposit #${alreadyCreditedForUser.reference || alreadyCreditedForUser.id} Confirmed! $${Number(alreadyCreditedForUser.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} USD has already been credited to your trading balance.`
+        success: `Deposit #${existingGlobal.reference || existingGlobal.id} Confirmed! $${Number(existingGlobal.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} USD has already been credited to your trading balance.`
       };
       return res.redirect('/dashboard');
     }
@@ -772,9 +812,9 @@ router.post('/deposit', async (req, res) => {
     }
   }
 
-  // Check system settings for auto credit
+  // Check system settings for auto credit — ONLY verified on-chain crypto deposits may auto-credit; Bank Wire (USD) ALWAYS requires manual compliance approval
   const settings = db.prepare('SELECT auto_credit_deposit FROM system_settings LIMIT 1').get();
-  const shouldAutoCredit = !settings || settings.auto_credit_deposit === 1;
+  const shouldAutoCredit = Boolean(isCryptoGateway && onChainResult) && (!settings || settings.auto_credit_deposit === 1);
 
   // Use verified on-chain USD valuation if available
   const creditAmount = (onChainResult && onChainResult.usdValuation > 0) ? onChainResult.usdValuation : numAmount;
