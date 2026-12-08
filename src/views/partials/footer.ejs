@@ -127,7 +127,7 @@
     </footer>
 
 
-    <!-- Smartsupp Live Chat script -->
+    <!-- Smartsupp Live Chat script (deferred until idle / first interaction for faster First Paint) -->
 <script type="text/javascript">
 var _smartsupp = _smartsupp || {};
 _smartsupp.key = '08266e2f3952b6c3ae6fa2b86c4e61abf533ab22';
@@ -139,12 +139,29 @@ _smartsupp.variables = {
   'Role': '<%= user.role %>'
 };
 <% } %>
-window.smartsupp||(function(d) {
-  var s,c,o=smartsupp=function(){ o._.push(arguments)};o._=[];
-  s=d.getElementsByTagName('script')[0];c=d.createElement('script');
-  c.type='text/javascript';c.charset='utf-8';c.async=true;
-  c.src='https://www.smartsuppchat.com/loader.js?';s.parentNode.insertBefore(c,s);
-})(document);
+(function() {
+  var loaded = false;
+  function loadSmartsupp() {
+    if (loaded) return;
+    loaded = true;
+    window.smartsupp||(function(d) {
+      var s,c,o=smartsupp=function(){ o._.push(arguments)};o._=[];
+      s=d.getElementsByTagName('script')[0];c=d.createElement('script');
+      c.type='text/javascript';c.charset='utf-8';c.async=true;
+      c.src='https://www.smartsuppchat.com/loader.js?';s.parentNode.insertBefore(c,s);
+    })(document);
+  }
+  ['pointerdown', 'keydown', 'scroll'].forEach(function(ev) {
+    window.addEventListener(ev, loadSmartsupp, { once: true, passive: true });
+  });
+  window.addEventListener('load', function() {
+    if ('requestIdleCallback' in window) {
+      requestIdleCallback(function() { setTimeout(loadSmartsupp, 1800); }, { timeout: 3500 });
+    } else {
+      setTimeout(loadSmartsupp, 2500);
+    }
+  }, { once: true });
+})();
 </script>
 <noscript>Powered by <a href="https://www.smartsupp.com" target="_blank">Smartsupp</a></noscript>
 

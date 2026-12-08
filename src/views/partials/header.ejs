@@ -61,107 +61,18 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/img/brand/favicon-32.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/img/brand/apple-touch-icon.png">
 
-    <!-- Preconnect critical CDNs & trimmed typography payload for faster First Paint -->
-    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+    <!-- Preconnect critical CDNs & non-blocking typography for instant First Paint -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet"></noscript>
 
-    <!-- Tailwind CSS with Apple Design System Configuration -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-    tailwind.config = {
-        darkMode: 'class',
-        theme: {
-            extend: {
-                fontFamily: {
-                    sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', '"Inter"', 'system-ui', 'sans-serif'],
-                    display: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'system-ui', 'sans-serif'],
-                    serif: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'system-ui', 'sans-serif'],
-                    mono: ['"Plus Jakarta Sans"', '"Outfit"', '"SF Mono"', '"JetBrains Mono"', 'monospace'],
-                    numeral: ['"Plus Jakarta Sans"', '"Outfit"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
-                },
-                colors: {
-                    surface: {
-                        base: '#F5F5F7',       // Apple Signature Light Gray
-                        raised: '#FFFFFF',     // Pure white card
-                        overlay: '#E8E8ED',    // iOS/macOS control surface
-                        border: 'rgba(0, 0, 0, 0.08)',     // Hairline subtle divider
-                        'border-light': 'rgba(0, 0, 0, 0.04)',
-                    },
-                    content: {
-                        primary: '#1D1D1F',    // Apple deep obsidian
-                        secondary: '#86868B',  // Apple classic secondary text
-                        tertiary: '#A1A1A6',   // Apple muted captions
-                        inverse: '#FFFFFF',
-                    },
-                    primary: {
-                        DEFAULT: '#0071E3',    // Apple signature accent blue
-                        light: '#2997FF',      // Apple Dark Mode bright blue
-                        dark: '#0077ED',
-                        subtle: 'rgba(0, 113, 227, 0.08)',
-                        accent: '#FF9F0A',     // Apple vibrant gold/amber
-                    },
-                    gain: {
-                        DEFAULT: '#34C759',    // Apple system green
-                        light: '#30D158',
-                        subtle: 'rgba(52, 199, 89, 0.12)',
-                    },
-                    loss: {
-                        DEFAULT: '#FF3B30',    // Apple system red
-                        light: '#FF453A',
-                        subtle: 'rgba(255, 59, 48, 0.12)',
-                    },
-                    warning: '#FF9F0A',
-                    info: '#0071E3',
-                },
-                boxShadow: {
-                    'apple': '0 2px 14px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02)',
-                    'apple-hover': '0 12px 32px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)',
-                    'apple-card': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
-                    'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.04)',
-                    'glass-hover': '0 20px 40px -15px rgba(0, 113, 227, 0.15)',
-                    'elevated': '0 10px 30px -5px rgba(0, 0, 0, 0.05)',
-                    'card': '0 1px 3px 0 rgba(0, 0, 0, 0.04)',
-                },
-                borderRadius: {
-                    'apple': '22px',
-                    'apple-lg': '28px',
-                    'apple-xl': '34px',
-                },
-                animation: {
-                    'ticker': 'tickerTapeScroll 40s linear infinite',
-                    'marquee': 'tickerTapeScroll 40s linear infinite',
-                    'float': 'float 6s ease-in-out infinite',
-                    'float-slow': 'float 9s ease-in-out infinite',
-                    'pulse-subtle': 'pulseGlow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-                    'shimmer': 'shimmer 2.5s linear infinite',
-                },
-                keyframes: {
-                    tickerTapeScroll: {
-                        '0%': { transform: 'translate3d(0, 0, 0)' },
-                        '100%': { transform: 'translate3d(-50%, 0, 0)' },
-                    },
-                    float: {
-                        '0%, 100%': { transform: 'translateY(0px)' },
-                        '50%': { transform: 'translateY(-8px)' },
-                    },
-                    pulseGlow: {
-                        '0%, 100%': { opacity: '1', transform: 'scale(1)' },
-                        '50%': { opacity: '0.85', transform: 'scale(1.02)' },
-                    },
-                    shimmer: {
-                        '0%': { backgroundPosition: '-200% 0' },
-                        '100%': { backgroundPosition: '200% 0' },
-                    }
-                }
-            },
-        },
-    }
-    </script>
+    <!-- Pre-compiled Minified Tailwind CSS (zero client-side JIT overhead) -->
+    <link rel="stylesheet" href="/css/mainstreet.min.css">
 
-    <!-- Alpine.js (deferred) & conditional route-scoped heavy libraries -->
+    <!-- Externalized Instrument Logos (cached) & Alpine.js (deferred) -->
+    <%- include('./instrument-logos') %>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
     <% const _curPath = typeof currentPath !== 'undefined' ? String(currentPath) : ''; %>
     <% if (_curPath === '/' || _curPath === '') { %>
@@ -174,7 +85,6 @@
     <script defer src="/js/walletconnect-provider.umd.js"></script>
     <script defer src="/js/mainstreet-web3.js"></script>
     <% } %>
-    <%- include('./instrument-logos') %>
 
     <title><%= typeof title !== 'undefined' ? title : 'Mainstreet Capital Exchange | Institutional Multi-Asset Trading Platform' %></title>
 

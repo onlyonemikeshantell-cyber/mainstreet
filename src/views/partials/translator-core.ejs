@@ -176,10 +176,33 @@
 })();
 
 function googleTranslateElementInit() {
-    new google.translate.TranslateElement({
-        pageLanguage: 'en',
-        autoDisplay: false
-    }, 'google_translate_element');
+    if (window.google && google.translate) {
+        new google.translate.TranslateElement({
+            pageLanguage: 'en',
+            autoDisplay: false
+        }, 'google_translate_element');
+    }
 }
+window.loadGoogleTranslate = function() {
+    if (window.__gtLoaded) return;
+    window.__gtLoaded = true;
+    var s = document.createElement('script');
+    s.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+    s.async = true;
+    s.defer = true;
+    document.head.appendChild(s);
+};
+// Only load Google Translate script if a non-English language is active (eliminates render-blocking for English visitors)
+(function() {
+    var hasGtCookie = /(?:^|;\s*)googtrans=\/en\/(?!en(?:;|$))/.test(document.cookie || '');
+    var savedLang = '';
+    try { savedLang = localStorage.getItem('mainstreet_user_lang') || ''; } catch (e) {}
+    if (hasGtCookie || (savedLang && savedLang !== 'en')) {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', window.loadGoogleTranslate);
+        } else {
+            window.loadGoogleTranslate();
+        }
+    }
+})();
 </script>
-<script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

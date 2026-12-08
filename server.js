@@ -10,6 +10,7 @@ process.on('unhandledRejection', (reason) => {
 const express = require('express');
 const session = require('express-session');
 const path = require('path');
+const fs = require('fs');
 const zlib = require('zlib');
 const cors = require('cors');
 
@@ -105,8 +106,39 @@ app.use((req, res, next) => {
   next();
 });
 
+// Serve pre-compressed Brotli (.br) / Gzip (.gz) static JS/CSS/SVG assets with zero per-request CPU cost
+const STATIC_DIR = path.join(__dirname, 'public');
+const COMPRESSED_MIME = {
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8'
+};
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const ext = path.extname(req.path).toLowerCase();
+  const mime = COMPRESSED_MIME[ext];
+  if (!mime) return next();
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  const relPath = req.path.replace(/^\/+/, '');
+  const absPath = path.resolve(STATIC_DIR, relPath);
+  if (!absPath.startsWith(STATIC_DIR + path.sep)) return next();
+  if (acceptEnc.includes('br') && fs.existsSync(absPath + '.br')) {
+    req.url = req.path + '.br' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
+    res.setHeader('Content-Encoding', 'br');
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Vary', 'Accept-Encoding');
+  } else if (acceptEnc.includes('gzip') && fs.existsSync(absPath + '.gz')) {
+    req.url = req.path + '.gz' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Vary', 'Accept-Encoding');
+  }
+  next();
+});
+
 // Static assets with 7-day browser caching (allow dotfiles for /.well-known domain verification)
-app.use(express.static(path.join(__dirname, 'public'), {
+app.use(express.static(STATIC_DIR, {
   dotfiles: 'allow',
   maxAge: '7d',
   etag: true,
