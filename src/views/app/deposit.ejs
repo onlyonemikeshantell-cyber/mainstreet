@@ -1,18 +1,5 @@
 <%- include('../partials/header') %>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script>
-window.generateLocalQrDataUrl = function(text) {
-  try {
-    if (!text || typeof window.qrcode !== 'function') return '';
-    var qr = window.qrcode(0, 'M');
-    qr.addData(String(text));
-    qr.make();
-    return qr.createDataURL(4, 2);
-  } catch (e) {
-    return '';
-  }
-};
-</script>
+<script src="/js/qrcode-local.js"></script>
 
 <script>
   window.__DEPOSIT_GATEWAYS__ = <%- safeJson(typeof gateways !== 'undefined' && gateways ? gateways : []) %>;
@@ -31,33 +18,43 @@ window.generateLocalQrDataUrl = function(text) {
       rates: window.__DEPOSIT_RATES__ || {},
       depositMode: 'manual', // Default to Direct On-Chain Transfer (100% immune to browser warnings)
 
+      get depositQrSrc() {
+        const addr = (this.selectedGateway && this.selectedGateway.address) ? String(this.selectedGateway.address).trim() : '';
+        if (!addr || !this.isCrypto) return '';
+        return typeof window.generateLocalQrDataUrl === 'function' ? window.generateLocalQrDataUrl(addr) : '';
+      },
+
       get mobileWalletPaymentUri() {
-        const addr = this.selectedGateway?.address || '';
-        if (!addr) return '#';
+        const addr = (this.selectedGateway?.address || '').trim();
+        if (!addr || !this.isCrypto) return '#';
         const cur = (this.selectedGateway?.currency || '').toUpperCase();
         const net = (this.selectedGateway?.network || '').toUpperCase();
         const amt = parseFloat(this.amount) || 0;
-        
+
         if (cur === 'BTC') {
           const btcPrice = this.rates['BTC']?.price || 64800;
           const btcAmt = (amt / btcPrice).toFixed(6);
           return `bitcoin:${addr}${amt > 0 ? '?amount=' + btcAmt : ''}`;
         }
-        if (cur === 'ETH' || (cur === 'USDT' && net.includes('ERC-20'))) {
-          if (cur === 'USDT') {
-            const rawUnits = Math.round(amt * 1e6);
-            return `ethereum:0xdac17f958d2ee523a2206206994597c13d831ec7@1/transfer?address=${addr}&uint256=${rawUnits}`;
-          }
+        if (cur === 'USDT' && (net.includes('TRC') || net.includes('TRON') || addr.startsWith('T'))) {
+          return `tron:${addr}`;
+        }
+        if (cur === 'USDT' && (net.includes('ERC') || net.includes('ETHEREUM') || addr.startsWith('0x'))) {
+          const rawUnits = Math.round(amt * 1e6);
+          return `ethereum:0xdac17f958d2ee523a2206206994597c13d831ec7@1/transfer?address=${addr}&uint256=${rawUnits}`;
+        }
+        if (cur === 'ETH') {
           const ethPrice = this.rates['ETH']?.price || 3500;
-          const ethAmt = (amt / ethPrice).toFixed(6);
-          return `ethereum:${addr}@1${amt > 0 ? '?value=' + (ethAmt * 1e18).toString() : ''}`;
+          const ethMicro = Math.round((amt / ethPrice) * 1e6);
+          const weiStr = (BigInt(ethMicro) * 1000000000000n).toString();
+          return `ethereum:${addr}@1${amt > 0 ? '?value=' + weiStr : ''}`;
         }
         if (cur === 'SOL') {
           const solPrice = this.rates['SOL']?.price || 148;
           const solAmt = (amt / solPrice).toFixed(4);
           return `solana:${addr}${amt > 0 ? '?amount=' + solAmt : ''}`;
         }
-        return `ethereum:${addr}`;
+        return '#';
       },
 
       // Linked External Wallets (WalletConnect & Direct Access)
@@ -1121,11 +1118,11 @@ window.generateLocalQrDataUrl = function(text) {
             <div class="p-6 bg-surface-overlay rounded-3xl border border-surface-border space-y-6">
                 <div class="flex flex-col sm:flex-row items-center gap-6">
                     
-                    <!-- Local Client-Side QR Code Frame (Crypto Gateways Only) -->
-                    <div x-show="isCrypto" class="p-3 bg-white rounded-2xl border border-surface-border shadow-sm flex-shrink-0 relative group">
-                        <img :src="window.generateLocalQrDataUrl(selectedGateway.address || '')" alt="Deposit Wallet QR" class="w-32 h-32 object-contain" />
+                    <!-- Local Self-Hosted Vector SVG QR Code Frame (Crypto Gateways Only) -->
+                    <div x-show="isCrypto && depositQrSrc" class="p-3 bg-white rounded-2xl border border-surface-border shadow-sm flex-shrink-0 relative group">
+                        <img :src="depositQrSrc" :alt="(selectedGateway.currency || 'Crypto') + ' Deposit Wallet QR'" class="w-36 h-36 object-contain" />
                         <div class="text-center mt-1">
-                            <span class="text-[9px] text-gray-500 font-mono block">Scan to Pay</span>
+                            <span class="text-[9px] text-gray-500 font-mono block" x-text="'Scan to Send ' + (selectedGateway.currency || 'Crypto')"></span>
                         </div>
                     </div>
 
