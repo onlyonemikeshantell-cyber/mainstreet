@@ -900,6 +900,20 @@
         }).catch(e => {
           prompt('Copy deposit address:', this.selectedGateway.address);
         });
+      },
+
+      async pasteTxHash() {
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const txt = (await navigator.clipboard.readText() || '').trim();
+            if (txt) {
+              this.txHash = txt;
+              if (window.showToast) window.showToast('Transaction hash pasted!', 'success');
+              return;
+            }
+          }
+        } catch (e) {}
+        if (window.showToast) window.showToast('Paste your transaction hash directly into the field.', 'info');
       }
     };
   };
@@ -913,13 +927,13 @@
         <!-- Header -->
         <div class="text-center space-y-2">
             <h1 class="text-3xl sm:text-4xl font-extrabold text-content-primary font-serif tracking-tight">Deposit Trading Capital</h1>
-            <p class="text-xs sm:text-sm text-content-secondary max-w-lg mx-auto">Fund your live brokerage account with zero deposit fees, automated Web3 wallet integration, and immediate on-chain settlement.</p>
+            <p class="text-xs sm:text-sm text-content-secondary max-w-lg mx-auto">Fund your brokerage account with zero deposit fees, direct on-chain verification, and instant USD balance settlement.</p>
         </div>
 
         <!-- Prominent Flash Alerts (If redirected with error/success) -->
         <% if (typeof flash !== 'undefined' && flash && flash.error) { %>
-            <div class="p-5 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-start space-x-3 shadow-xl">
-                <span class="text-lg">⚠️</span>
+            <div class="p-4 sm:p-5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-start space-x-3 shadow-sm">
+                <svg class="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                 <div class="space-y-1">
                     <h4 class="font-bold text-rose-700 dark:text-rose-300 uppercase font-mono text-[11px]">Deposit Verification Issue</h4>
                     <p class="text-rose-800 dark:text-rose-200 leading-relaxed"><%= flash.error %></p>
@@ -928,30 +942,30 @@
         <% } %>
 
         <% if (typeof flash !== 'undefined' && flash && flash.success) { %>
-            <div class="p-5 rounded-3xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-start space-x-3 shadow-xl">
-                <span class="text-lg">✓</span>
+            <div class="p-4 sm:p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-start space-x-3 shadow-sm">
+                <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <div class="space-y-1">
-                    <h4 class="font-bold text-emerald-700 dark:text-emerald-300 uppercase font-mono text-[11px]">Deposit Confirmed & Credited</h4>
+                    <h4 class="font-bold text-emerald-700 dark:text-emerald-300 uppercase font-mono text-[11px]">Deposit Confirmed &amp; Credited</h4>
                     <p class="text-emerald-800 dark:text-emerald-200 leading-relaxed"><%= flash.success %></p>
                 </div>
             </div>
         <% } %>
 
-        <!-- Modern Segmented Mode Selector: Dedicated On-Chain QR vs. Web3 Browser Connect -->
+        <!-- Segmented Mode Selector -->
         <div class="flex items-center justify-center p-1.5 bg-surface-overlay dark:bg-[#141517] rounded-2xl max-w-lg mx-auto border border-surface-border shadow-sm">
-            <button type="button" @click="depositMode = 'manual'" 
+            <button type="button" @click="depositMode = 'manual'"
                     :class="depositMode === 'manual' ? 'bg-surface-raised dark:bg-slate-800 text-content-primary shadow-sm font-bold border border-emerald-500/30' : 'text-content-secondary hover:text-content-primary'"
                     class="flex-1 py-2.5 px-3 rounded-xl text-xs flex items-center justify-center space-x-1.5 transition font-sans">
-                <span>🪙</span>
-                <span>Direct Transfer (QR & Address)</span>
-                <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold">Recommended</span>
+                <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                <span>Direct Deposit</span>
+                <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-mono font-bold">Active</span>
             </button>
-            <button type="button" @click="depositMode = 'linked'" 
+            <button type="button" @click="depositMode = 'linked'"
                     :class="depositMode === 'linked' ? 'bg-surface-raised dark:bg-slate-800 text-content-primary shadow-sm font-bold' : 'text-content-secondary hover:text-content-primary'"
                     class="flex-1 py-2.5 px-3 rounded-xl text-xs flex items-center justify-center space-x-1.5 transition font-sans">
-                <span>⚡</span>
+                <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                 <span>Web3 WalletConnect</span>
-                <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 font-mono font-bold uppercase tracking-wider">Coming Soon</span>
+                <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 font-mono font-bold uppercase tracking-wider">Coming Soon</span>
             </button>
         </div>
 
@@ -1089,117 +1103,166 @@
             </div>
         </div>
 
-        <div class="glass-card rounded-3xl p-6 sm:p-10 shadow-2xl border border-surface-border space-y-8">
-            
-            <!-- Step 1: Select Gateway -->
+        <div class="glass-card rounded-3xl p-5 sm:p-8 shadow-xl border border-surface-border space-y-7">
+
+            <!-- Step 1: Select Payment Method / Asset -->
             <div class="space-y-3">
-                <label class="block uppercase font-bold text-content-secondary text-xs tracking-wider">1. Select Payment Method / Asset</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 font-mono text-xs">
+                <div class="flex items-center justify-between">
+                    <label class="text-xs font-bold uppercase tracking-wider text-content-secondary flex items-center space-x-2">
+                        <span class="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-mono flex items-center justify-center">1</span>
+                        <span>Select Asset &amp; Network</span>
+                    </label>
+                    <span class="text-[11px] text-content-tertiary font-mono">0% Deposit Fee</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 font-sans">
                     <% if (typeof gateways !== 'undefined' && gateways) { %>
                         <% gateways.forEach(gw => { %>
+                            <% const isBankGw = (gw.currency || 'USD').toUpperCase() === 'USD'; %>
                             <button type="button" @click="selectGateway(<%= gw.id %>)"
-                                    :class="selectedGateway.id === <%= gw.id %> ? 'border-primary bg-primary/10 text-primary font-bold shadow-md shadow-primary/10 ring-1 ring-primary' : 'border-surface-border bg-surface-overlay text-content-secondary hover:text-content-primary hover:border-surface-border/80'"
-                                    class="p-4 rounded-2xl border text-left transition flex flex-col justify-between space-y-2">
-                                <div class="flex items-center justify-between">
-                                    <span class="font-bold text-sm font-sans text-content-primary"><%= gw.name %></span>
-                                    <span class="text-xs font-mono font-semibold text-content-secondary"><%= gw.currency %></span>
+                                    :class="selectedGateway.id === <%= gw.id %> ? 'border-primary bg-primary/[0.06] ring-1 ring-primary shadow-sm' : 'border-surface-border bg-surface-overlay/70 dark:bg-[#141517] hover:border-primary/40 hover:bg-surface-overlay'"
+                                    class="p-3.5 rounded-2xl border text-left transition flex items-center justify-between gap-3 group">
+                                <div class="flex items-center space-x-3 min-w-0">
+                                    <% if (isBankGw) { %>
+                                        <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M2 18h20M12 3l9 5H3l9-5z"/></svg>
+                                        </div>
+                                    <% } else { %>
+                                        <span class="shrink-0" x-html="typeof getInstrumentLogo === 'function' ? getInstrumentLogo('<%= gw.currency %>', 'crypto', 'w-8 h-8') : ''"></span>
+                                    <% } %>
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-xs text-content-primary truncate"><%= gw.name %></div>
+                                        <div class="text-[10px] text-content-secondary font-mono truncate"><%= gw.network || 'Mainnet' %> &bull; Min $<%= gw.min_deposit %></div>
+                                    </div>
                                 </div>
-                                <div class="flex items-center justify-between text-[10px] opacity-75">
-                                    <span><%= gw.network || 'Mainnet' %></span>
-                                    <span class="font-bold">Min: $<%= gw.min_deposit %></span>
-                                </div>
+                                <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition"
+                                      :class="selectedGateway.id === <%= gw.id %> ? 'border-primary bg-primary text-white' : 'border-surface-border'">
+                                    <svg x-show="selectedGateway.id === <%= gw.id %>" class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                </span>
                             </button>
                         <% }) %>
                     <% } %>
                 </div>
             </div>
 
-            <!-- Step 2: Payment Details & QR Code -->
-            <div class="p-6 bg-surface-overlay rounded-3xl border border-surface-border space-y-6">
-                <div class="flex flex-col sm:flex-row items-center gap-6">
-                    
-                    <!-- Local Self-Hosted Vector SVG QR Code Frame (Crypto Gateways Only) -->
-                    <div x-show="isCrypto && depositQrSrc" class="p-3 bg-white rounded-2xl border border-surface-border shadow-sm flex-shrink-0 relative group">
+            <!-- Step 2: Payment Details & Self-Hosted Vector SVG QR Code -->
+            <div class="p-5 sm:p-6 bg-surface-overlay/80 dark:bg-[#141517] rounded-2xl border border-surface-border space-y-5">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <div class="flex items-center space-x-2">
+                        <span class="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-mono flex items-center justify-center">2</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-content-secondary" x-text="isCrypto ? 'Send ' + selectedGateway.currency + ' to Custody Address' : 'Institutional Bank Wire Details'"></span>
+                    </div>
+                    <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] text-emerald-700 dark:text-emerald-400 font-mono font-bold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span x-text="selectedGateway.network || 'Mainnet Active'"></span>
+                    </span>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+                    <!-- Self-Hosted Vector SVG QR Code (Crypto Only) -->
+                    <div x-show="isCrypto && depositQrSrc" class="p-3 bg-white rounded-2xl border border-surface-border shadow-sm flex-shrink-0">
                         <img :src="depositQrSrc" :alt="(selectedGateway.currency || 'Crypto') + ' Deposit Wallet QR'" class="w-36 h-36 object-contain" />
-                        <div class="text-center mt-1">
-                            <span class="text-[9px] text-gray-500 font-mono block" x-text="'Scan to Send ' + (selectedGateway.currency || 'Crypto')"></span>
+                        <div class="text-center mt-1.5">
+                            <span class="text-[10px] text-slate-600 font-mono font-semibold block" x-text="'Scan ' + (selectedGateway.currency || 'Crypto') + ' QR'"></span>
                         </div>
                     </div>
 
-                    <!-- Destination Address & Copy Button -->
-                    <div class="space-y-3 flex-1 text-xs font-mono w-full">
-                        <div class="flex items-center justify-between">
-                            <span class="text-content-tertiary uppercase font-bold text-[10px]" x-text="isCrypto ? 'Official Custody Wallet Address (' + selectedGateway.currency + ')' : 'Bank Wire Instructions'"></span>
-                            <span class="text-[10px] text-emerald-500 font-bold flex items-center space-x-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                <span x-text="selectedGateway.network || 'Mainnet Active'"></span>
-                            </span>
-                        </div>
-                        
-                        <!-- Address Box with 1-Click Copy (Crypto) or Customer Service Action (Bank Wire) -->
-                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                            <div class="p-3.5 bg-white dark:bg-black/20 rounded-xl border border-surface-border font-bold text-content-primary select-all break-all text-xs flex-1 font-mono tracking-tight" 
-                                 x-text="selectedGateway.address || 'Loading destination details...'"></div>
+                    <!-- Address Box + Clean Action Bar -->
+                    <div class="space-y-3 flex-1 w-full min-w-0">
+                        <div class="p-3.5 bg-white dark:bg-black/30 rounded-xl border border-surface-border font-bold text-content-primary select-all break-all text-xs font-mono tracking-tight"
+                             x-text="selectedGateway.address || 'Loading destination details...'"></div>
+
+                        <!-- Clean Responsive Action Row -->
+                        <div class="flex flex-wrap items-center gap-2.5">
                             <button type="button" x-show="isCrypto" @click="copyAddress()"
-                                    class="px-4 py-3.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-sans font-bold text-xs transition shadow-md flex items-center space-x-1 flex-shrink-0">
-                                <span x-show="!copied">📋 Copy Address</span>
-                                <span x-show="copied" class="text-emerald-200">✓ Copied!</span>
+                                    class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-sans font-bold text-xs transition shadow-sm inline-flex items-center justify-center space-x-1.5">
+                                <svg x-show="!copied" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                <svg x-show="copied" class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                <span x-text="copied ? 'Copied!' : 'Copy Address'"></span>
                             </button>
-                            <a x-show="!isCrypto" href="/contact"
-                               class="px-4 py-3.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-sans font-bold text-xs transition shadow-md flex items-center space-x-1 flex-shrink-0">
-                                <span>Contact Support &rarr;</span>
-                            </a>
+
                             <a :href="mobileWalletPaymentUri" x-show="isCrypto && mobileWalletPaymentUri && mobileWalletPaymentUri !== '#'"
-                               class="px-4 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sans font-bold text-xs transition shadow-md flex items-center space-x-1 flex-shrink-0">
-                                <span>📱 Pay in Wallet App</span>
+                               class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-surface-raised dark:bg-slate-800 hover:bg-surface-base border border-surface-border text-content-primary font-sans font-bold text-xs transition shadow-xs inline-flex items-center justify-center space-x-1.5">
+                                <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                <span>Open in Wallet App</span>
+                            </a>
+
+                            <a x-show="!isCrypto" href="/contact"
+                               class="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-sans font-bold text-xs transition shadow-sm inline-flex items-center space-x-1.5">
+                                <span>Contact Customer Service &rarr;</span>
                             </a>
                         </div>
 
-                        <!-- Direct On-Chain Info (Crypto Only) -->
-                        <div x-show="isCrypto" class="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 text-[11px] font-sans flex items-start space-x-2">
-                            <span class="text-emerald-400 font-bold text-sm">🛡️</span>
+                        <!-- Network Safety Warning (Crypto Only) -->
+                        <div x-show="isCrypto" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-[11px] font-sans flex items-start space-x-2">
+                            <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                             <span class="leading-relaxed">
-                                <strong>Direct On-Chain Transfer:</strong> Send from any personal wallet (MetaMask, Trust, Phantom, Ledger) or exchange (Binance, Coinbase, Kraken). Zero dApp pairing required.
+                                Send only <strong x-text="selectedGateway.currency"></strong> on <strong x-text="selectedGateway.network || 'the specified network'"></strong>. Transfers sent via an unsupported network cannot be recovered.
                             </span>
                         </div>
 
                         <!-- Wire Transfer Notice (Bank Wire Only) -->
-                        <div x-show="!isCrypto" class="p-3 bg-primary/10 border border-primary/20 rounded-xl text-content-primary text-[11px] font-sans flex items-start space-x-2" x-cloak>
-                            <span class="text-primary font-bold text-sm">🏦</span>
+                        <div x-show="!isCrypto" class="p-3 bg-primary/10 border border-primary/20 rounded-xl text-[11px] font-sans flex items-start space-x-2" x-cloak>
+                            <svg class="w-4 h-4 text-primary shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             <span class="leading-relaxed text-content-secondary">
-                                <strong class="text-content-primary">Institutional Bank Wire:</strong> Dedicated SWIFT / FedWire beneficiary details are issued directly by our Customer Service desk. Wire deposits are reviewed and credited upon settlement confirmation.
+                                <strong class="text-content-primary">Institutional Bank Wire:</strong> Dedicated SWIFT / FedWire beneficiary details are issued directly by Customer Service and credited upon bank settlement.
                             </span>
                         </div>
-
-                        <p class="text-[11px] text-content-secondary font-sans leading-relaxed" 
-                           x-text="selectedGateway.instructions || 'Send only the specified cryptocurrency to this deposit address.'"></p>
                     </div>
                 </div>
             </div>
 
-            <!-- Step 3: Submission & Automatic On-Chain Verification Form -->
-            <form action="/deposit" method="POST" @submit="submitting = true" class="space-y-5 text-xs font-mono">
+            <!-- Step 3: Amount, Quick Presets & Transaction Hash Verification -->
+            <form action="/deposit" method="POST" @submit="submitting = true" class="space-y-5">
                 <input type="hidden" name="_token" value="<%= csrfToken %>" />
                 <input type="hidden" name="gateway_id" :value="selectedGateway.id" />
-                <input type="hidden" name="tx_hash" :value="txHash" />
 
-                <!-- Amount Input -->
-                <div>
-                    <label class="block uppercase font-semibold text-content-secondary mb-1.5 font-sans">Deposit Amount ($ USD) *</label>
-                    <input type="number" step="any" name="amount" x-model="amount" required :min="selectedGateway.min_deposit || 50" 
-                           class="w-full bg-white dark:bg-black/20 border border-surface-border text-content-primary rounded-xl px-4 py-3 outline-none focus:border-primary shadow-sm font-bold text-sm" />
-                    <div class="flex items-center justify-between text-[11px] mt-1.5 text-content-secondary font-mono">
-                        <span class="text-primary font-bold" x-text="cryptoEquivalent ? cryptoEquivalent : 'Valued in real-time USD'"></span>
+                <div class="flex items-center space-x-2">
+                    <span class="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-mono flex items-center justify-center">3</span>
+                    <span class="text-xs font-bold uppercase tracking-wider text-content-secondary">Confirm Amount &amp; Submit</span>
+                </div>
+
+                <!-- Amount Input + Quick Preset Chips -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-semibold text-content-secondary font-sans">Deposit Amount (USD) *</label>
+                        <span class="text-xs font-mono font-bold text-primary" x-text="cryptoEquivalent ? cryptoEquivalent : 'Real-time USD valuation'"></span>
+                    </div>
+                    <div class="relative">
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-content-tertiary font-mono">$</span>
+                        <input type="number" step="any" name="amount" x-model="amount" required :min="selectedGateway.min_deposit || 50"
+                               class="w-full bg-white dark:bg-black/25 border border-surface-border text-content-primary rounded-xl pl-8 pr-4 py-3 outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 shadow-xs font-bold font-mono text-base" />
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="preset in [100, 500, 1000, 2500, 5000]" :key="preset">
+                            <button type="button" @click="amount = preset"
+                                    :class="Number(amount) === preset ? 'bg-primary text-white border-primary font-bold shadow-xs' : 'bg-surface-overlay dark:bg-[#141517] text-content-secondary hover:text-content-primary border-surface-border'"
+                                    class="px-3 py-1.5 rounded-lg border text-xs font-mono transition"
+                                    x-text="'$' + preset.toLocaleString()"></button>
+                        </template>
                     </div>
                 </div>
 
+                <!-- Visible Transaction Hash / TXID Input (Crypto Only) -->
+                <div x-show="isCrypto" class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-semibold text-content-secondary font-sans">
+                            Blockchain Transaction Hash (TXID)
+                            <span class="text-[10px] font-normal text-content-tertiary ml-1">(Recommended for instant auto-credit)</span>
+                        </label>
+                        <button type="button" @click="pasteTxHash()" class="text-[11px] font-bold text-primary hover:underline">Paste TXID</button>
+                    </div>
+                    <input type="text" name="tx_hash" x-model="txHash" autocomplete="off" spellcheck="false"
+                           placeholder="Paste your transaction hash (0x... or TXID) after sending"
+                           class="w-full bg-white dark:bg-black/25 border border-surface-border text-content-primary rounded-xl px-4 py-3 outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 font-mono text-xs" />
+                </div>
+
                 <!-- Submit Button with Loading State -->
-                <button type="submit" :disabled="submitting" 
+                <button type="submit" :disabled="submitting"
                         :class="submitting ? 'opacity-70 cursor-not-allowed bg-gain' : 'bg-gain hover:bg-gain/90 shadow-gain/25 hover:shadow-gain/40 hover:-translate-y-0.5'"
                         class="w-full py-4 rounded-2xl text-white font-bold text-sm shadow-lg transition transform font-sans flex items-center justify-center space-x-2">
                     <template x-if="!submitting">
                         <div class="flex items-center space-x-2">
-                            <span x-text="isCrypto ? 'Confirm Deposit & Auto-Credit Balance' : 'Submit Wire Deposit Request for Review'"></span>
+                            <span x-text="isCrypto ? 'Confirm Deposit &amp; Verify On-Chain' : 'Submit Wire Deposit Request for Review'"></span>
                             <span>&rarr;</span>
                         </div>
                     </template>
@@ -1209,7 +1272,7 @@
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                             </svg>
-                            <span x-text="isCrypto ? 'Verifying On-Chain & Auto-Crediting Balance...' : 'Submitting Wire Deposit Request...'"></span>
+                            <span x-text="isCrypto ? 'Verifying On-Chain &amp; Crediting Balance...' : 'Submitting Wire Deposit Request...'"></span>
                         </div>
                     </template>
                 </button>
@@ -1218,172 +1281,6 @@
         </div>
         </div>
 
-    </div>
-
-    <!-- ==========================================
-         MODAL: 1-CLICK WEB3 WALLET CONNECT
-         ========================================== -->
-    <div x-show="showConnectModal"
-         x-cloak
-         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md overflow-y-auto"
-         @click.self="showConnectModal = false">
-        <div class="bg-surface-raised dark:bg-[#141517] rounded-t-3xl sm:rounded-3xl border border-surface-border shadow-2xl max-w-md w-full max-h-[85vh] sm:max-h-[90vh] flex flex-col my-auto overflow-hidden animate-in fade-in zoom-in duration-150">
-            <!-- Pinned Header -->
-            <div class="flex items-center justify-between p-5 sm:p-6 pb-4 border-b border-surface-border flex-shrink-0 bg-surface-raised dark:bg-[#141517]">
-                <div class="flex items-center space-x-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
-                        ⚡
-                    </div>
-                    <div>
-                        <h3 class="text-base font-bold text-content-primary">Connect External Web3 Wallet</h3>
-                        <p class="text-[11px] text-content-secondary">Pair instantly for 1-click deposits</p>
-                    </div>
-                </div>
-                <button type="button" @click="showConnectModal = false" class="p-1.5 rounded-lg hover:bg-surface-overlay text-content-secondary hover:text-content-primary transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-            </div>
-
-            <!-- Scrollable Body -->
-            <div class="p-5 sm:p-6 space-y-4 overflow-y-auto overscroll-contain flex-1">
-                <!-- Multi-Chain Network Selector -->
-                <div class="space-y-1.5">
-                    <label class="block text-[10px] font-bold uppercase tracking-wider text-content-secondary">1. Select Network / Chain</label>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-surface-base dark:bg-slate-900 rounded-2xl border border-surface-border">
-                        <button type="button" @click="selectChain('0x1')"
-                                :class="selectedChainId === '0x1' ? 'bg-surface-overlay dark:bg-slate-800 text-primary shadow-sm font-bold' : 'text-content-secondary hover:text-content-primary'"
-                                class="py-2 px-1.5 rounded-xl text-xs flex items-center justify-center space-x-1 transition">
-                            <span>⟠</span>
-                            <span class="truncate">Ethereum</span>
-                        </button>
-                        <button type="button" @click="selectChain('0x38')"
-                                :class="selectedChainId === '0x38' ? 'bg-surface-overlay dark:bg-slate-800 text-amber-500 shadow-sm font-bold' : 'text-content-secondary hover:text-content-primary'"
-                                class="py-2 px-1.5 rounded-xl text-xs flex items-center justify-center space-x-1 transition">
-                            <span>🟡</span>
-                            <span class="truncate">BNB</span>
-                        </button>
-                        <button type="button" @click="selectChain('0x89')"
-                                :class="selectedChainId === '0x89' ? 'bg-surface-overlay dark:bg-slate-800 text-purple-500 shadow-sm font-bold' : 'text-content-secondary hover:text-content-primary'"
-                                class="py-2 px-1.5 rounded-xl text-xs flex items-center justify-center space-x-1 transition">
-                            <span>🟣</span>
-                            <span class="truncate">Polygon</span>
-                        </button>
-                        <button type="button" @click="selectChain('0xa4b1')"
-                                :class="selectedChainId === '0xa4b1' ? 'bg-surface-overlay dark:bg-slate-800 text-sky-500 shadow-sm font-bold' : 'text-content-secondary hover:text-content-primary'"
-                                class="py-2 px-1.5 rounded-xl text-xs flex items-center justify-center space-x-1 transition">
-                            <span>🔵</span>
-                            <span class="truncate">Arbitrum</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Instant Mobile & Desktop Wallet Address Pairing (Works in ANY Browser without switching apps) -->
-                <div class="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/25 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">⚡ Instant Connect by Wallet Address (0x...)</label>
-                        <button type="button" @click="pasteDirectAddress()" class="text-[11px] font-bold text-primary hover:underline px-2 py-0.5 rounded bg-primary/10">📋 Paste</button>
-                    </div>
-                    <p class="text-[11px] text-content-secondary leading-snug">
-                        On mobile or desktop? Paste your public EVM wallet address (<code class="font-mono">0x...</code>) from MetaMask, Trust Wallet, Coinbase, OKX, Phantom, or Crypto.com DeFi to sync live balances immediately:
-                    </p>
-                    <div class="flex space-x-2">
-                        <input type="text" x-model="directWalletAddress" placeholder="0x..." autocomplete="off" spellcheck="false"
-                               class="flex-1 px-3 py-2 rounded-xl bg-surface-overlay dark:bg-slate-900 border border-surface-border text-xs font-mono text-content-primary focus:outline-none focus:border-primary">
-                        <button type="button" @click="pairDirectAddress()"
-                                class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition shrink-0 cursor-pointer">
-                            Connect
-                        </button>
-                    </div>
-                </div>
-
-                <div x-show="wcConnectError" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-mono" x-text="wcConnectError" x-cloak></div>
-
-                <!-- Provider Options Grid -->
-                <div class="space-y-2 text-xs font-sans">
-                    <label class="block text-[10px] font-bold uppercase tracking-wider text-content-secondary">2. Or Connect via Wallet App / Extension</label>
-                    <!-- Browser Wallet (MetaMask / Rabby / Brave / OKX) -->
-                    <button type="button" @click="connectBrowserProvider('MetaMask')"
-                            class="w-full p-3 rounded-2xl bg-surface-base dark:bg-slate-900/60 hover:bg-primary/10 border border-surface-border hover:border-primary/40 transition flex items-center justify-between group">
-                        <div class="flex items-center space-x-3">
-                            <span class="text-2xl">🦊</span>
-                            <div class="text-left">
-                                <div class="font-bold text-content-primary group-hover:text-primary">MetaMask & Web3 Browser Wallets</div>
-                                <div class="text-[11px] text-content-secondary">MetaMask, Trust Wallet, Rabby, OKX, Brave</div>
-                            </div>
-                        </div>
-                        <span class="text-primary font-bold">&rarr;</span>
-                    </button>
-
-                    <!-- Coinbase Wallet -->
-                    <button type="button" @click="connectBrowserProvider('Coinbase')"
-                            class="w-full p-3 rounded-2xl bg-surface-base dark:bg-slate-900/60 hover:bg-primary/10 border border-surface-border hover:border-primary/40 transition flex items-center justify-between group">
-                        <div class="flex items-center space-x-3">
-                            <span class="text-2xl">🔵</span>
-                            <div class="text-left">
-                                <div class="font-bold text-content-primary group-hover:text-primary">Coinbase Wallet</div>
-                                <div class="text-[11px] text-content-secondary">Extension or mobile app bridge</div>
-                            </div>
-                        </div>
-                        <span class="text-primary font-bold">&rarr;</span>
-                    </button>
-
-                    <!-- Official WalletConnect v2 (Reown AppKit with Native wc: QR & 100+ Wallets) -->
-                    <button type="button" @click="connectViaOfficialWalletConnect()"
-                            class="w-full p-3 rounded-2xl bg-surface-base dark:bg-slate-900/60 hover:bg-primary/10 border border-primary/30 hover:border-primary/60 transition flex flex-col space-y-2 text-left group ring-1 ring-primary/20">
-                        <div class="flex items-center justify-between w-full">
-                            <div class="flex items-center space-x-3">
-                                <span class="text-2xl">🔗</span>
-                                <div>
-                                    <div class="font-bold text-content-primary group-hover:text-primary flex items-center space-x-1.5">
-                                        <span>WalletConnect (Official Modal & In-App QR Scanner)</span>
-                                        <span class="text-[9px] bg-emerald-500/20 text-emerald-400 font-mono px-1.5 py-0.5 rounded font-bold">Reown v2</span>
-                                    </div>
-                                    <div class="text-[11px] text-content-secondary">Scan directly with MetaMask/Trust Wallet camera scanner, or choose from 100+ wallets</div>
-                                </div>
-                            </div>
-                            <span class="text-primary font-bold">&rarr;</span>
-                        </div>
-                    </button>
-                </div>
-
-                <!-- WalletConnect Mobile App Launcher & QR Display Box -->
-                <div x-show="showWcQrBox && wcUri" class="p-4 rounded-2xl bg-surface-base dark:bg-slate-900/80 border border-surface-border flex flex-col items-center justify-center space-y-3" x-cloak>
-                    <template x-if="wcDeepLinks">
-                        <div class="w-full space-y-2">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-content-secondary text-left">Tap to Launch Mobile Wallet App:</div>
-                            <div class="w-full grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px] font-semibold">
-                                <a :href="wcDeepLinks.metamask" class="py-2 px-2.5 rounded-xl bg-surface-overlay border border-surface-border hover:border-primary/40 text-center text-content-primary transition flex items-center justify-center space-x-1.5"><span>🦊</span><span>MetaMask</span></a>
-                                <a :href="wcDeepLinks.trust" class="py-2 px-2.5 rounded-xl bg-surface-overlay border border-surface-border hover:border-primary/40 text-center text-content-primary transition flex items-center justify-center space-x-1.5"><span>🛡️</span><span>Trust Wallet</span></a>
-                                <a :href="wcDeepLinks.coinbase" class="py-2 px-2.5 rounded-xl bg-surface-overlay border border-surface-border hover:border-primary/40 text-center text-content-primary transition flex items-center justify-center space-x-1.5"><span>🔵</span><span>Coinbase</span></a>
-                                <a :href="wcDeepLinks.okx" class="py-2 px-2.5 rounded-xl bg-surface-overlay border border-surface-border hover:border-primary/40 text-center text-content-primary transition flex items-center justify-center space-x-1.5"><span>⚫</span><span>OKX Wallet</span></a>
-                                <a :href="wcDeepLinks.phantom" class="py-2 px-2.5 rounded-xl bg-surface-overlay border border-surface-border hover:border-primary/40 text-center text-content-primary transition flex items-center justify-center space-x-1.5"><span>👻</span><span>Phantom</span></a>
-                                <a :href="wcUri" class="py-2 px-2.5 rounded-xl bg-primary/10 border border-primary/30 hover:bg-primary/20 text-center text-primary font-bold transition flex items-center justify-center space-x-1"><span>🌐</span><span>Web3 Bridge</span></a>
-                            </div>
-                        </div>
-                    </template>
-
-                    <div class="p-2 bg-white rounded-2xl shadow-sm">
-                        <img :src="window.generateLocalQrDataUrl(wcUri)"
-                             alt="WalletConnect QR" class="w-36 h-36 sm:w-44 sm:h-44 object-contain">
-                    </div>
-                    <div class="flex items-center space-x-2 text-xs text-content-secondary text-center font-mono">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <span>Scan QR from another device or tap a wallet app above</span>
-                    </div>
-                </div>
-
-                <!-- Helpful Notice about Centralized Exchanges -->
-                <div class="p-3 rounded-2xl bg-surface-overlay/80 border border-surface-border text-[11px] text-content-secondary space-y-1">
-                    <div class="font-bold text-content-primary flex items-center space-x-1.5">
-                        <span>💡</span>
-                        <span>Using Centralized Exchange Apps (Crypto.com App, Binance, Coinbase)?</span>
-                    </div>
-                    <p class="leading-relaxed">
-                        Custodial exchange accounts do not permit external Web3 dApp pulls. To fund from an exchange app, switch to <strong>"🪙 On-Chain QR & Address"</strong> mode and withdraw directly to your account's custody address.
-                    </p>
-                </div>
-            </div>
-        </div>
     </div>
 </section>
 
