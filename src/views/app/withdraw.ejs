@@ -12,7 +12,7 @@
     return {
       amount: '',
       maxFree: maxFree,
-      methodType: connWallets.length > 0 ? 'linked' : 'crypto',
+      methodType: 'crypto',
       connectedWallets: connWallets,
       selectedWallet: connWallets.length > 0 ? connWallets[0] : null,
       
@@ -109,7 +109,7 @@
         <!-- Clean, Uncluttered Header -->
         <div class="text-center space-y-2">
             <h1 class="text-3xl sm:text-4xl font-extrabold text-content-primary font-serif tracking-tight">Withdraw Funds</h1>
-            <p class="text-xs sm:text-sm text-content-secondary max-w-lg mx-auto">Instant liquidity dispatch to linked Web3 wallets, whitelisted crypto addresses, or bank wires.</p>
+            <p class="text-xs sm:text-sm text-content-secondary max-w-lg mx-auto">Instant liquidity dispatch to whitelisted crypto addresses or institutional bank wires.</p>
         </div>
 
         <!-- Prominent Flash Alerts -->
@@ -193,20 +193,19 @@
                 <div class="space-y-2">
                     <label class="block text-xs font-bold text-content-primary uppercase font-sans">Payout Destination Method</label>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 font-sans">
-                        <!-- Linked Web3 Option -->
-                        <button type="button" @click="methodType = 'linked'"
-                                :class="methodType === 'linked' ? 'border-primary bg-primary/5 text-primary font-bold shadow-sm' : 'border-surface-border bg-surface-base dark:bg-slate-900 text-content-secondary hover:text-content-primary'"
-                                class="p-3.5 rounded-2xl border text-left transition flex items-center justify-between">
+                        <!-- Linked Web3 Option (Suspended — Coming Soon) -->
+                        <button type="button" disabled
+                                class="p-3.5 rounded-2xl border border-surface-border bg-surface-base/60 dark:bg-slate-900/60 text-content-secondary opacity-65 cursor-not-allowed text-left transition flex items-center justify-between">
                             <div class="flex items-center space-x-2.5">
                                 <span class="text-xl">⚡</span>
                                 <div>
-                                    <div class="text-xs">Linked Web3 Wallet</div>
-                                    <div class="text-[10px] text-content-secondary font-normal" x-text="connectedWallets.length > 0 ? connectedWallets.length + ' Linked' : 'None Linked'"></div>
+                                    <div class="text-xs font-semibold flex items-center gap-1.5">
+                                        <span>Web3 WalletConnect</span>
+                                    </div>
+                                    <div class="text-[10px] text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider">Coming Soon</div>
                                 </div>
                             </div>
-                            <span class="w-3.5 h-3.5 rounded-full border border-current flex items-center justify-center p-0.5">
-                                <span class="w-full h-full rounded-full bg-current" x-show="methodType === 'linked'"></span>
-                            </span>
+                            <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[9px] font-bold uppercase tracking-wider shrink-0">Soon</span>
                         </button>
 
                         <!-- Direct Crypto Option -->

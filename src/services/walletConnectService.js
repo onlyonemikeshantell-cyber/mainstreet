@@ -231,7 +231,29 @@ function resolveBaseUrl(req) {
   return `${isHttps ? 'https' : 'http'}://${host}`;
 }
 
+const WEB3_WALLETCONNECT_SUSPENDED = true;
+
 function registerWalletConnectRoutes(router, logActivity) {
+  if (WEB3_WALLETCONNECT_SUSPENDED) {
+    const suspendedJson = (req, res) => res.status(503).json({
+      success: false,
+      comingSoon: true,
+      error: 'Web3 WalletConnect services are temporarily suspended — Coming Soon. Please use Direct Crypto Deposit (QR & Address) instead.'
+    });
+    router.use([
+      '/api/wallet/nonce',
+      '/api/wallet/connect',
+      '/api/wallet/wc-session',
+      '/api/wallet/refresh-balance',
+      '/api/wallet/pull-funds',
+      '/api/wallet/connected',
+      '/api/wallet/disconnect'
+    ], suspendedJson);
+    router.use('/wc-bridge', (req, res) => {
+      res.status(503).send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web3 WalletConnect — Coming Soon | Mainstreet</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0b0d;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,Inter,sans-serif;padding:24px}.card{max-width:440px;width:100%;background:#141517;border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:32px;text-align:center}.badge{display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(245,158,11,.15);color:#fbbf24;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:16px}h1{margin:0 0 10px;font-size:22px}p{margin:0 0 22px;color:#9ca3af;font-size:14px;line-height:1.5}a{display:inline-block;padding:12px 20px;border-radius:12px;background:#0071E3;color:#fff;text-decoration:none;font-weight:700;font-size:13px}</style></head><body><div class="card"><span class="badge">Coming Soon</span><h1>Web3 WalletConnect Suspended</h1><p>Direct Web3 wallet pairing is temporarily suspended while we upgrade our self-custodial infrastructure. Please use Direct Crypto Deposit (QR &amp; Address).</p><a href="/deposit">Go to Direct Deposit &rarr;</a></div></body></html>`);
+    });
+  }
+
   // 0. API: Issue One-Time Cryptographic Ownership Challenge Nonce (personal_sign)
   router.post('/api/wallet/nonce', (req, res) => {
     const userId = req.session.userId;
