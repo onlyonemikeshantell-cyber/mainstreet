@@ -1507,6 +1507,10 @@ document.addEventListener('DOMContentLoaded', () => {
             var words = (m.name || 'Trader').trim().split(/\s+/);
             var inits = words.map(function(w){ return w[0] }).slice(0, 2).join('').toUpperCase();
             var extra = traderExtraProfiles[m.id] || traderExtraProfiles[14];
+            var rawRoi = Number(m.total_roi || 0);
+            var rawWin = Number(m.win_rate || 0);
+            var syncedAllRoi = (rawRoi > 0 && rawRoi <= 120) ? rawRoi : Number(extra.timeframes['ALL'].roi);
+            var syncedWinRate = (rawWin > 0 && rawWin <= 82) ? rawWin : Number(extra.timeframes['1Y'].winRate);
             return {
                 id: m.id,
                 name: m.name,
@@ -1514,8 +1518,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 category: m.category || 'Multi-Asset',
                 avatar: m.avatar || '',
                 initials: inits || 'TR',
-                roi: Number(m.total_roi || 34.8),
-                winRate: Number(m.win_rate || 68.4),
+                roi: syncedAllRoi,
+                winRate: syncedWinRate,
                 copiers: Number(m.copiers_count || 1200),
                 aum: Number(m.aum_amount || 5000000),
                 minAlloc: Number(m.min_allocation || 500),
@@ -1640,9 +1644,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="flex items-center space-x-3.5">
                             <div class="relative w-12 h-12 rounded-2xl bg-black/[0.05] dark:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.12] overflow-hidden shrink-0 shadow-xs">
                                 <template x-if="currentTrader.avatar && currentTrader.avatar.trim().length > 0">
-                                    <img :src="currentTrader.avatar" :alt="currentTrader.name" class="w-full h-full object-cover" @error="$el.style.display='none'; $el.nextElementSibling.style.display='flex';" />
+                                    <img :src="currentTrader.avatar" :alt="currentTrader.name" class="w-full h-full object-cover block" @error="$el.style.display='none'; if($el.parentElement.querySelector('.avatar-fallback')) $el.parentElement.querySelector('.avatar-fallback').style.display='flex';" />
                                 </template>
-                                <div class="w-full h-full flex items-center justify-center font-bold text-sm bg-gradient-to-tr from-primary to-indigo-600 text-white" x-text="currentTrader.initials"></div>
+                                <div class="avatar-fallback w-full h-full items-center justify-center font-bold text-sm bg-gradient-to-tr from-primary to-indigo-600 text-white" :style="(currentTrader.avatar && currentTrader.avatar.trim().length > 0) ? 'display:none' : 'display:flex'" x-text="currentTrader.initials"></div>
                                 <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-gain ring-2 ring-white dark:ring-[#1c1c1e]" title="STP Execution Live"></span>
                             </div>
 
@@ -1769,8 +1773,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                       class="transition-all duration-500 ease-out"/>
                             </svg>
 
-                            <!-- Equity Curve Label -->
-                            <div class="absolute top-3 right-4 z-20 flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08] text-[#1d1d1f] dark:text-[#f5f5f7] text-[10px] font-medium font-numeral tracking-tight">
+                            <!-- Equity Curve Label (positioned top-left to keep curve unobstructed) -->
+                            <div class="absolute top-3 left-3 z-20 flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/85 dark:bg-black/45 backdrop-blur-sm border border-black/[0.05] dark:border-white/[0.08] text-[#1d1d1f] dark:text-[#f5f5f7] text-[10px] font-medium font-numeral tracking-tight">
                                 <span class="w-1.5 h-1.5 rounded-full bg-gain"></span>
                                 <span>Equity Curve</span>
                             </div>
@@ -1900,7 +1904,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                             </button>
                         </div>
-                        <p class="text-[10px] text-[#86868b] dark:text-[#a1a1a6] leading-relaxed">
+                        <p class="text-[10px] text-[#86868b] dark:text-[#a1a1a6] leading-relaxed pb-1">
                             Past performance is not indicative of future results. Investing involves risk, including possible loss of principal.
                         </p>
                     </div>
@@ -1940,11 +1944,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             
                             <div class="flex items-center space-x-3.5 min-w-0">
                                 <!-- Trader Avatar with Verified Badge -->
-                                <div class="relative w-11 h-11 rounded-2xl bg-black/[0.05] dark:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.1] overflow-hidden shrink-0 flex items-center justify-center shadow-xs">
+                                <div class="relative w-11 h-11 rounded-2xl bg-black/[0.05] dark:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.1] overflow-hidden shrink-0 shadow-xs">
                                     <template x-if="m.avatar && m.avatar.trim().length > 0">
-                                        <img :src="m.avatar" :alt="m.name" class="w-full h-full object-cover" @error="$el.style.display='none'; $el.nextElementSibling.style.display='flex';" />
+                                        <img :src="m.avatar" :alt="m.name" class="w-full h-full object-cover block" @error="$el.style.display='none'; if($el.parentElement.querySelector('.avatar-fallback')) $el.parentElement.querySelector('.avatar-fallback').style.display='flex';" />
                                     </template>
-                                    <div class="w-full h-full flex items-center justify-center font-bold text-xs bg-gradient-to-tr from-primary to-indigo-600 text-white" x-text="m.initials"></div>
+                                    <div class="avatar-fallback w-full h-full items-center justify-center font-bold text-xs bg-gradient-to-tr from-primary to-indigo-600 text-white" :style="(m.avatar && m.avatar.trim().length > 0) ? 'display:none' : 'display:flex'" x-text="m.initials"></div>
                                     <span x-show="activeTraderIdx === idx" class="absolute top-0 right-0 w-2.5 h-2.5 bg-primary rounded-full ring-2 ring-white dark:ring-[#1c1c1e]"></span>
                                 </div>
 
@@ -2002,12 +2006,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 <!-- Additional Navigation Links -->
                 <div class="flex flex-col sm:flex-row items-center gap-3 pt-2">
-                    <a href="/copy-trading" class="w-full sm:w-auto px-6 py-3 rounded-full bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-[#1d1d1f] dark:text-[#f5f5f7] font-medium text-xs sm:text-sm border border-black/[0.08] dark:border-white/[0.1] transition active:scale-[0.98] text-center flex items-center justify-center space-x-2">
-                        <span>Explore 50+ Verified Master Traders</span>
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                    <a href="/copy-trading" class="w-full sm:w-auto px-5 py-3 rounded-full bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-[#1d1d1f] dark:text-[#f5f5f7] font-medium text-xs sm:text-sm border border-black/[0.08] dark:border-white/[0.1] transition active:scale-[0.98] text-center inline-flex items-center justify-center space-x-2 whitespace-nowrap">
+                        <span>Explore Master Traders</span>
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                     </a>
-                    <a href="/register" class="w-full sm:w-auto px-6 py-3 rounded-full bg-primary/10 hover:bg-primary/20 text-primary dark:text-primary-light font-medium text-xs sm:text-sm border border-primary/20 transition active:scale-[0.98] text-center flex items-center justify-center space-x-1.5">
-                        <span>Open Segregated Copy Account</span>
+                    <a href="/register" class="w-full sm:w-auto px-5 py-3 rounded-full bg-primary/10 hover:bg-primary/20 text-primary dark:text-primary-light font-medium text-xs sm:text-sm border border-primary/20 transition active:scale-[0.98] text-center inline-flex items-center justify-center space-x-1.5 whitespace-nowrap">
+                        <span>Open Copy Account</span>
                     </a>
                 </div>
 
@@ -2061,11 +2065,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <!-- Trader Selected Card -->
             <div class="p-3.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
                 <div class="flex items-center space-x-3 min-w-0">
-                    <div class="w-11 h-11 rounded-xl bg-black/[0.05] dark:bg-white/[0.1] border border-black/[0.06] dark:border-white/[0.1] overflow-hidden shrink-0 flex items-center justify-center">
+                    <div class="w-11 h-11 rounded-xl bg-black/[0.05] dark:bg-white/[0.1] border border-black/[0.06] dark:border-white/[0.1] overflow-hidden shrink-0">
                         <template x-if="modalTrader && modalTrader.avatar && modalTrader.avatar.trim().length > 0">
-                            <img :src="modalTrader.avatar" :alt="modalTrader.name" class="w-full h-full object-cover" @error="$el.style.display='none'; $el.nextElementSibling.style.display='flex';" />
+                            <img :src="modalTrader.avatar" :alt="modalTrader.name" class="w-full h-full object-cover block" @error="$el.style.display='none'; if($el.parentElement.querySelector('.avatar-fallback')) $el.parentElement.querySelector('.avatar-fallback').style.display='flex';" />
                         </template>
-                        <div class="w-full h-full flex items-center justify-center font-bold text-xs bg-gradient-to-tr from-primary to-indigo-600 text-white" x-text="modalTrader ? modalTrader.initials : 'TR'"></div>
+                        <div class="avatar-fallback w-full h-full items-center justify-center font-bold text-xs bg-gradient-to-tr from-primary to-indigo-600 text-white" :style="(modalTrader && modalTrader.avatar && modalTrader.avatar.trim().length > 0) ? 'display:none' : 'display:flex'" x-text="modalTrader ? modalTrader.initials : 'TR'"></div>
                     </div>
                     <div class="min-w-0">
                         <div class="flex items-center space-x-1.5">
