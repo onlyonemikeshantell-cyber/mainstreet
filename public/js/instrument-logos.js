@@ -370,6 +370,10 @@
     // Official High-Resolution Local Crypto Logos (/public/img/crypto/*.png)
     const CRYPTO_IMG_SET = new Set(['BTC', 'ETH', 'USDT', 'USDC', 'SOL', 'BNB', 'XRP', 'ADA', 'AVAX', 'DOGE', 'DOT', 'LINK', 'UNI', 'NEAR', 'LTC', 'MATIC', 'SUI', 'APT', 'TON', 'TAO', 'RENDER', 'FET', 'AAVE', 'ARB', 'OP', 'PEPE', 'SHIB', 'HYPE', 'ONDO', 'BGB', 'HBAR', 'XLM', 'ENA', 'VIRTUAL', 'WIF', 'BONK', 'KAS', 'OM', 'SEI', 'INJ', 'PENDLE', 'JUP', 'AERO', 'WLD', 'TRX']);
 
+    // Official High-Resolution Local Stock & ETF Logos (/public/img/stocks/*.png)
+    const STOCK_IMG_SET = new Set(['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'GOOGL', 'META', 'NFLX', 'AMD', 'INTC', 'PLTR', 'COIN', 'JPM', 'V', 'MA', 'DIS', 'PYPL', 'ORCL', 'CRM', 'AVGO', 'WMT', 'KO', 'PEP', 'NKE', 'SBUX', 'BA', 'GS', 'MS', 'BAC', 'C', 'UBER', 'ABNB', 'SHOP', 'SPOT', 'SNOW', 'MU', 'QCOM', 'ARM', 'TSM', 'ASML', 'IBM', 'ADBE', 'CSCO', 'XOM', 'CVX', 'LLY', 'JNJ', 'UNH', 'PFE', 'MRNA', 'MSTR', 'HOOD', 'SPY', 'QQQ', 'VOO', 'VTI', 'GLD', 'SLV', 'TLT', 'IWM', 'DIA', 'ARKK']);
+    const STOCK_ALIAS = { 'GOOG': 'GOOGL' };
+
     let _svgUid = 0;
     function withUniqueSvgIds(svg) {
         if (!svg || svg.indexOf('id="') === -1) return svg;
@@ -390,6 +394,13 @@
         if (!isForexOrStock && CRYPTO_IMG_SET.has(base)) {
             const imgSrc = '/img/crypto/' + base.toLowerCase() + '.png';
             return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-full overflow-hidden shadow-xs select-none bg-white/5"><img src="${imgSrc}" alt="${base}" loading="lazy" class="w-full h-full object-contain" onerror="this.onerror=null;var p=this.parentElement;if(p&&window.getInstrumentSvg){p.innerHTML=window.getInstrumentSvg('${base}')||'${base.slice(0,3)}';}" /></div>`;
+        }
+
+        // Official high-resolution local PNG logo for all 62 major stocks & ETFs (with instant inline SVG fallback)
+        const stockKey = STOCK_ALIAS[base] || base;
+        if (STOCK_IMG_SET.has(stockKey) && cat !== 'crypto' && cat !== 'forex') {
+            const imgSrc = '/img/stocks/' + stockKey.toLowerCase() + '.png';
+            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-xl overflow-hidden shadow-xs select-none bg-white"><img src="${imgSrc}" alt="${stockKey}" loading="lazy" class="w-full h-full object-contain" onerror="this.onerror=null;var p=this.parentElement;if(p&&window.getInstrumentSvg){p.innerHTML=window.getInstrumentSvg('${stockKey}')||'${stockKey.slice(0,3)}';}" /></div>`;
         }
         
         // Exact match
