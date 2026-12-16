@@ -21,7 +21,8 @@
                 <!-- Column 1: Brand & Prime -->
                 <div class="space-y-3 col-span-2 sm:col-span-1">
                     <a href="/" class="flex items-center space-x-2 group mb-2">
-                        <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet Capital Exchange" class="h-6 w-auto object-contain drop-shadow-sm group-hover:scale-105 transition" />
+                        <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet Capital Exchange" loading="lazy" decoding="async" class="h-6 w-auto object-contain drop-shadow-sm group-hover:scale-105 transition dark:hidden" />
+                        <img src="/img/brand/mainstreet-logo-light.png" alt="Mainstreet Capital Exchange" loading="lazy" decoding="async" class="h-6 w-auto object-contain drop-shadow-sm group-hover:scale-105 transition hidden dark:block" />
                         <span class="font-bold text-[#1d1d1f] dark:text-[#f5f5f7] text-[13px] font-serif">MainStreet <span class="text-primary font-normal">Exchange</span></span>
                     </a>
                     <ul class="space-y-2">
@@ -81,19 +82,19 @@
             <!-- Institutional Security & Compliance Badges Ribbon -->
             <div class="pt-8 pb-6 border-t border-black/[0.06] dark:border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
                 <div class="p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.04] dark:border-white/[0.06] flex items-center justify-center space-x-2">
-                    <span class="text-base text-emerald-500">🔒</span>
+                    <span class="text-base text-emerald-500"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4"/></svg></span>
                     <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-content-primary">256-Bit SSL Encryption</span>
                 </div>
                 <div class="p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.04] dark:border-white/[0.06] flex items-center justify-center space-x-2">
-                    <span class="text-base text-sky-400">🛡️</span>
+                    <span class="text-base text-sky-400"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg></span>
                     <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-content-primary">Multi-Sig Cold Storage</span>
                 </div>
                 <div class="p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.04] dark:border-white/[0.06] flex items-center justify-center space-x-2">
-                    <span class="text-base text-amber-400">⚖️</span>
+                    <span class="text-base text-amber-400"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18m-7-4h14M5 8l-2 5h4l-2-5zm14 0l-2 5h4l-2-5zM5 8h14"/></svg></span>
                     <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-content-primary">AML / KYC Compliant</span>
                 </div>
                 <div class="p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/[0.04] dark:border-white/[0.06] flex items-center justify-center space-x-2">
-                    <span class="text-base text-purple-400">⚡</span>
+                    <span class="text-base text-purple-400"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span>
                     <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-content-primary">STP Direct Liquidity</span>
                 </div>
             </div>
@@ -172,19 +173,19 @@ _smartsupp.variables = {
     <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#161617]/95 backdrop-blur-2xl border-t border-black/[0.08] dark:border-white/[0.1] px-2 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] select-none">
         <div class="grid grid-cols-4 gap-1 max-w-md mx-auto text-[10px] font-medium">
             <a href="/dashboard" class="flex flex-col items-center justify-center py-1 rounded-xl transition <%= (typeof currentPath !== 'undefined' && currentPath === '/dashboard') ? 'text-primary dark:text-sky-400 font-bold bg-primary/10' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary' %>">
-                <span class="text-sm leading-none mb-0.5">📊</span>
+                <svg class="w-4 h-4 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg>
                 <span>Portfolio</span>
             </a>
             <a href="/webtrade/app" class="flex flex-col items-center justify-center py-1 rounded-xl transition <%= (typeof currentPath !== 'undefined' && currentPath.startsWith('/webtrade')) ? 'text-primary dark:text-sky-400 font-bold bg-primary/10' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary' %>">
-                <span class="text-sm leading-none mb-0.5">📈</span>
+                <svg class="w-4 h-4 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
                 <span>Trade</span>
             </a>
             <a href="/deposit" class="flex flex-col items-center justify-center py-1 rounded-xl transition <%= (typeof currentPath !== 'undefined' && currentPath.startsWith('/deposit')) ? 'text-gain font-bold bg-gain/15' : 'text-gain font-semibold hover:bg-gain/10' %>">
-                <span class="text-sm leading-none mb-0.5">📥</span>
+                <svg class="w-4 h-4 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 18h16"/></svg>
                 <span>Deposit</span>
             </a>
             <a href="/wallet" class="flex flex-col items-center justify-center py-1 rounded-xl transition <%= (typeof currentPath !== 'undefined' && currentPath.startsWith('/wallet')) ? 'text-primary dark:text-sky-400 font-bold bg-primary/10' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary' %>">
-                <span class="text-sm leading-none mb-0.5">👛</span>
+                <svg class="w-4 h-4 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm13 5h3"/></svg>
                 <span>Wallet</span>
             </a>
         </div>

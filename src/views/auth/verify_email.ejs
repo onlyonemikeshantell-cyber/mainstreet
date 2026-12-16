@@ -10,7 +10,7 @@
                 <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet Capital Exchange" class="h-12 w-auto object-contain drop-shadow-md" />
             </div>
             <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold font-mono">
-                <span>⚡ STEP 2 OF 4: EMAIL OTP</span>
+                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> STEP 2 OF 4: EMAIL OTP</span>
             </div>
             <h1 class="text-2xl font-extrabold text-content-primary font-serif">Verify Your Email</h1>
             <p class="text-xs text-content-secondary max-w-xs mx-auto leading-relaxed">
@@ -26,7 +26,7 @@
                 <div class="text-[10px] font-semibold truncate">Details</div>
             </div>
             <div class="p-1.5 rounded-xl border bg-primary/15 border-primary text-primary font-bold shadow-sm text-center">
-                <div class="text-[8px] font-mono uppercase">Step 2 ⚡</div>
+                <div class="text-[8px] font-mono uppercase">Step 2 <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div>
                 <div class="text-[10px] font-semibold truncate">Email OTP</div>
             </div>
             <div class="p-1.5 rounded-xl border bg-surface-overlay border-surface-border text-content-tertiary text-center">
@@ -41,7 +41,7 @@
 
         <% if (typeof flash !== 'undefined' && flash && flash.error) { %>
             <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center space-x-2.5">
-                <span>⚠️</span>
+                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
                 <span><%= flash.error %></span>
             </div>
         <% } %>
@@ -55,7 +55,7 @@
 
         <!-- Spam Folder Notice -->
         <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs leading-relaxed flex items-start space-x-2.5">
-            <span class="text-base leading-none mt-0.5">📨</span>
+            <span class="text-base leading-none mt-0.5"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg></span>
             <div><strong>Can't find the email?</strong> Check your <strong>Spam / Junk</strong> and <strong>Promotions</strong> folders, then use <strong>Resend Code</strong> below if needed.</div>
         </div>
 
@@ -64,7 +64,7 @@
         <div class="p-4 rounded-2xl bg-gradient-to-r from-primary/10 via-primary/5 to-surface-overlay border border-primary/25 space-y-2.5 shadow-sm">
             <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-2">
-                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-primary text-white text-xs font-bold">🔑</span>
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-primary text-white text-xs font-bold"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a4 4 0 11-7.75 1.4L3 12.65V16h3.35l1.5-1.5H10v-2h2l1.4-1.4A4 4 0 0115 7z"/></svg></span>
                     <span class="text-[11px] uppercase tracking-wider font-mono font-bold text-primary">Your Confirmation Code</span>
                 </div>
                 <button type="button" onclick="autoFillCode('<%= user.email_verification_code %>')"

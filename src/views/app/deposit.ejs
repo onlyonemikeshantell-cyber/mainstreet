@@ -975,7 +975,7 @@
         <div x-show="depositMode === 'linked'" class="space-y-4" x-cloak>
             <div class="glass-card rounded-3xl p-8 sm:p-10 text-center border border-amber-500/30 bg-gradient-to-br from-amber-500/5 via-surface-overlay to-surface-overlay shadow-xl space-y-5">
                 <div class="w-16 h-16 mx-auto rounded-3xl bg-amber-500/15 text-amber-500 flex items-center justify-center text-3xl border border-amber-500/25">
-                    ⚡
+                    <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                 </div>
                 <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[11px] font-mono font-bold uppercase tracking-widest">
                     <span>Coming Soon</span>
@@ -988,7 +988,7 @@
                 </div>
                 <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
                     <button type="button" @click="depositMode = 'manual'" class="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-md transition inline-flex items-center space-x-2">
-                        <span>🪙</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg></span>
                         <span>Use Direct Crypto Deposit (QR &amp; Address) &rarr;</span>
                     </button>
                 </div>
@@ -1087,7 +1087,7 @@
             <div x-show="monitorState === 'confirmed'" class="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div class="space-y-0.5 text-center sm:text-left">
                     <h4 class="font-bold text-emerald-400 text-sm font-sans flex items-center space-x-1.5 justify-center sm:justify-start">
-                        <span>⚡ Settlement Complete & Funds Credited!</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Settlement Complete & Funds Credited!</span>
                     </h4>
                     <p class="text-xs text-content-secondary font-mono" 
                        x-text="verifiedResult ? (`Ref: #${verifiedResult.reference || 'DEP'} | Credit: $${Number(verifiedResult.usdValuation || verifiedResult.amount || amount).toLocaleString(undefined, {minimumFractionDigits: 2})} USD`) : 'Your funds are immediately available for trading.'"></p>

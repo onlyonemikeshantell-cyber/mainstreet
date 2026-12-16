@@ -1477,7 +1477,7 @@
                                 <div class="flex items-center justify-between pt-2 border-t border-white/[0.06] gap-2">
                                     <button type="button" @click="editingTrade = <%= JSON.stringify(t) %>; tradeModal = true" 
                                             class="flex-1 btn-cyber btn-cyber-primary text-xs py-2 justify-center">
-                                        ✏️ Manipulate P&L
+                                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg> Manipulate P&L
                                     </button>
                                     <form action="/babyoku/trade/delete" method="POST" class="inline-block" data-confirm="Delete this trade permanently?">
                                         <input type="hidden" name="_token" value="<%= csrfToken %>" />
@@ -1648,7 +1648,7 @@
                                                 <% if (u.kyc_status === 'verified' || u.kyc_status === 'approved') { %>
                                                     <span class="pill-emerald text-[9px] py-0 px-1.5" title="KYC Verified">TIER 1 ✓</span>
                                                 <% } else if (u.kyc_status === 'pending') { %>
-                                                    <span class="pill-amber text-[9px] py-0 px-1.5" title="KYC In Review">⏳ IN REVIEW</span>
+                                                    <span class="pill-amber text-[9px] py-0 px-1.5" title="KYC In Review"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> IN REVIEW</span>
                                                 <% } else if (u.kyc_status === 'rejected') { %>
                                                     <span class="pill-rose text-[9px] py-0 px-1.5" title="KYC Rejected">REJECTED</span>
                                                 <% } else { %>
@@ -1676,7 +1676,7 @@
                                         <button type="button" @click="openSetBalanceModal(<%= JSON.stringify(u) %>)" 
                                                 title="Edit Client Balance"
                                                 class="text-[10px] font-mono font-bold text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 px-1.5 py-0.5 rounded transition cursor-pointer">
-                                            ✏️ Edit
+                                            <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg> Edit
                                         </button>
                                     </div>
                                 </td>
@@ -1688,8 +1688,8 @@
                                         <select name="trade_mode" onchange="this.form.submit()" 
                                                 class="bg-black/50 border border-white/[0.12] <%= u.trade_mode === 'always_win' ? 'text-emerald-400 border-emerald-500/30' : (u.trade_mode === 'always_loss' ? 'text-rose-400 border-rose-500/30' : 'text-slate-300') %> text-[11px] rounded-xl px-2.5 py-1.5 outline-none font-bold font-mono focus:border-sky-400 focus:ring-1 focus:ring-sky-400/30 transition cursor-pointer shadow-inner">
                                             <option value="normal" <%= (u.trade_mode || 'normal') === 'normal' ? 'selected' : '' %>>Normal Market</option>
-                                            <option value="always_win" <%= u.trade_mode === 'always_win' ? 'selected' : '' %>>🟢 Always Win</option>
-                                            <option value="always_loss" <%= u.trade_mode === 'always_loss' ? 'selected' : '' %>>🔴 Forced Loss</option>
+                                            <option value="always_win" <%= u.trade_mode === 'always_win' ? 'selected' : '' %>><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Always Win</option>
+                                            <option value="always_loss" <%= u.trade_mode === 'always_loss' ? 'selected' : '' %>><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Forced Loss</option>
                                         </select>
                                     </form>
                                 </td>
@@ -1755,7 +1755,7 @@
                                 <% if (u.kyc_status === 'verified' || u.kyc_status === 'approved') { %>
                                     <span class="pill-emerald text-[9px] py-0 px-1.5">TIER 1 ✓</span>
                                 <% } else if (u.kyc_status === 'pending') { %>
-                                    <span class="pill-amber text-[9px] py-0 px-1.5">⏳ IN REVIEW</span>
+                                    <span class="pill-amber text-[9px] py-0 px-1.5"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> IN REVIEW</span>
                                 <% } else if (u.kyc_status === 'rejected') { %>
                                     <span class="pill-rose text-[9px] py-0 px-1.5">REJECTED</span>
                                 <% } else { %>
@@ -1792,8 +1792,8 @@
                                     <select name="trade_mode" onchange="this.form.submit()" 
                                             class="w-full bg-[#0B0F19] border border-white/[0.12] <%= u.trade_mode === 'always_win' ? 'text-emerald-400' : (u.trade_mode === 'always_loss' ? 'text-rose-400' : 'text-slate-200') %> text-[10px] rounded-lg px-2 py-1 outline-none font-bold font-mono cursor-pointer">
                                         <option value="normal" <%= (u.trade_mode || 'normal') === 'normal' ? 'selected' : '' %>>Normal</option>
-                                        <option value="always_win" <%= u.trade_mode === 'always_win' ? 'selected' : '' %>>🟢 Always Win</option>
-                                        <option value="always_loss" <%= u.trade_mode === 'always_loss' ? 'selected' : '' %>>🔴 Forced Loss</option>
+                                        <option value="always_win" <%= u.trade_mode === 'always_win' ? 'selected' : '' %>><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Always Win</option>
+                                        <option value="always_loss" <%= u.trade_mode === 'always_loss' ? 'selected' : '' %>><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Forced Loss</option>
                                     </select>
                                 </form>
                             </div>
@@ -2213,7 +2213,7 @@
                                                 </div>
                                             <% } else { %>
                                                 <div class="w-14 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[10px] text-slate-500 shrink-0 font-mono">
-                                                    🪪 ID
+                                                    <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path stroke-linecap="round" d="M14 10h4m-4 4h4"/></svg> ID
                                                 </div>
                                             <% } %>
 
@@ -2228,7 +2228,7 @@
                                         <% if (k.status === 'approved') { %>
                                             <span class="pill-emerald">APPROVED</span>
                                         <% } else if (k.status === 'pending') { %>
-                                            <span class="pill-amber">⏳ PENDING</span>
+                                            <span class="pill-amber"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> PENDING</span>
                                         <% } else { %>
                                             <span class="pill-rose">REJECTED</span>
                                         <% } %>
@@ -2270,7 +2270,7 @@
                                     <% if (k.status === 'approved') { %>
                                         <span class="pill-emerald text-[9px] py-0.5 px-2">APPROVED</span>
                                     <% } else if (k.status === 'pending') { %>
-                                        <span class="pill-amber text-[9px] py-0.5 px-2">⏳ PENDING</span>
+                                        <span class="pill-amber text-[9px] py-0.5 px-2"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> PENDING</span>
                                     <% } else { %>
                                         <span class="pill-rose text-[9px] py-0.5 px-2">REJECTED</span>
                                     <% } %>
@@ -2303,7 +2303,7 @@
                                 <button type="button" 
                                         @click="openKycModal(<%= k.id %>)"
                                         class="btn-cyber btn-cyber-ghost text-xs py-2 px-3">
-                                    🔍 Inspect ID
+                                    <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg> Inspect ID
                                 </button>
                                 <div class="flex items-center space-x-1.5 flex-1">
                                     <form action="/babyoku/kyc/review" method="POST" class="flex-1">
@@ -2711,7 +2711,7 @@
                         <div>
                             <label class="text-[10px] text-slate-400 uppercase block mb-1">Target Account</label>
                             <select name="target_account_id" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-sans text-xs focus:border-emerald-500 focus:outline-none">
-                                <option value="all">⚡ All Active Retirement Vaults</option>
+                                <option value="all"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> All Active Retirement Vaults</option>
                                 <% if (typeof retirementAccounts !== 'undefined' && retirementAccounts) { %>
                                     <% retirementAccounts.forEach(ra => { %>
                                         <option value="<%= ra.id %>"><%= ra.account_number %> &bull; <%= ra.user_name %> ($<%= Number(ra.balance).toLocaleString() %>)</option>
@@ -4247,7 +4247,7 @@
                 <div class="space-y-3 font-sans">
                     <div class="flex items-center justify-between border-b border-surface-border pb-2">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-content-primary flex items-center space-x-1.5">
-                            <span>🪙</span>
+                            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg></span>
                             <span>Major & Trending Cryptocurrencies (Coin Quantities)</span>
                         </h4>
                         <span class="text-[10px] text-gain font-mono font-bold">Live Market Auto-Sync</span>
@@ -4311,7 +4311,7 @@
                         <div class="p-3 bg-surface-overlay rounded-xl border border-surface-border space-y-1">
                             <label class="flex items-center justify-between text-content-secondary text-[11px] font-bold">
                                 <span class="text-[#F3BA2F] flex items-center space-x-1">
-                                    <span>🟡</span>
+                                    <span><span class="w-2 h-2 rounded-full bg-amber-400 inline-block align-middle"></span></span>
                                     <span>BNB Chain (BNB)</span>
                                 </span>
                                 <span class="text-[9px] text-content-tertiary">~$582</span>
@@ -4702,7 +4702,7 @@
             <!-- Decision Form -->
             <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-surface-border">
                 <a :href="selectedKyc.document_url" target="_blank" download class="text-xs text-primary font-bold hover:underline flex items-center space-x-1">
-                    <span>⬇️ Download Original Image</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg> Download Original Image</span>
                 </a>
 
                 <div class="flex items-center space-x-3">
@@ -4812,7 +4812,7 @@
                         <!-- BNB Chain (BNB) -->
                         <div class="p-3 bg-surface-overlay rounded-xl border border-surface-border space-y-1">
                             <label class="flex items-center justify-between text-content-secondary text-[11px] font-bold">
-                                <span class="text-[#F3BA2F]">🟡 BNB Chain (BNB)</span>
+                                <span class="text-[#F3BA2F]"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block align-middle"></span> BNB Chain (BNB)</span>
                                 <span class="text-[10px] text-content-tertiary">~$582.00/BNB</span>
                             </label>
                             <input type="number" step="any" name="bnb_balance" x-model="selectedUserMultiBal.bnb" placeholder="0.00" class="w-full bg-[#0B0F19] border border-gray-700 text-white border-surface-border rounded-lg px-3 py-2 text-xs font-bold text-content-primary outline-none focus:border-primary" />

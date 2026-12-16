@@ -1069,7 +1069,7 @@ function dashboardPortfolioApp() {
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-center space-x-3.5">
                     <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-primary to-sky-400 text-white flex items-center justify-center font-bold text-xl shadow-md shadow-primary/25 shrink-0">
-                        🚀
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                     </div>
                     <div>
                         <div class="flex items-center space-x-2">
@@ -1247,7 +1247,7 @@ function dashboardPortfolioApp() {
                 <button type="button" @click="activeTab = 'holdings'; window.location.hash = 'holdings'" 
                         :class="activeTab === 'holdings' ? 'bg-primary text-white font-bold shadow-xs' : 'text-content-secondary hover:text-content-primary'" 
                         class="px-3.5 py-2 rounded-xl transition shrink-0 flex items-center space-x-1.5 cursor-pointer">
-                    <span>💼</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></span>
                     <span>Holdings</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'holdings' ? 'bg-white/20 text-white' : 'bg-surface-overlay text-content-secondary'" x-text="ownedAssetsCount"></span>
                 </button>
@@ -1256,7 +1256,7 @@ function dashboardPortfolioApp() {
                 <button type="button" @click="activeTab = 'retirement'; window.location.hash = 'retirement'" 
                         :class="activeTab === 'retirement' ? 'bg-amber-500 text-slate-950 font-black shadow-xs ring-2 ring-amber-500/30' : 'text-amber-600 dark:text-amber-400 hover:text-amber-500'" 
                         class="px-3.5 py-2 rounded-xl transition shrink-0 flex items-center space-x-1.5 cursor-pointer">
-                    <span>🛡️</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg></span>
                     <span>Retirement IRA</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold" :class="activeTab === 'retirement' ? 'bg-slate-950/20 text-slate-950' : 'bg-amber-500/15 text-amber-500'"><%= (typeof retirementHoldings !== 'undefined' && retirementHoldings) ? retirementHoldings.length : 0 %></span>
                 </button>
@@ -1273,7 +1273,7 @@ function dashboardPortfolioApp() {
                 <button type="button" @click="activeTab = 'positions'; window.location.hash = 'positions'" 
                         :class="activeTab === 'positions' ? 'bg-primary text-white font-bold shadow-xs' : 'text-content-secondary hover:text-content-primary'" 
                         class="px-3.5 py-2 rounded-xl transition shrink-0 flex items-center space-x-1.5 cursor-pointer">
-                    <span>📊</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
                     <span>Active Trades</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'positions' ? 'bg-white/20 text-white' : 'bg-surface-overlay text-content-secondary'" x-text="liveOpenTrades ? liveOpenTrades.length : 0"></span>
                 </button>
@@ -1282,7 +1282,7 @@ function dashboardPortfolioApp() {
                 <button type="button" @click="activeTab = 'copy'; window.location.hash = 'copy'" 
                         :class="activeTab === 'copy' ? 'bg-primary text-white font-bold shadow-xs' : 'text-content-secondary hover:text-content-primary'" 
                         class="px-3.5 py-2 rounded-xl transition shrink-0 flex items-center space-x-1.5 cursor-pointer">
-                    <span>👥</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></span>
                     <span>Copy Trading</span>
                 </button>
 
@@ -1290,7 +1290,7 @@ function dashboardPortfolioApp() {
                 <button type="button" @click="activeTab = 'history'; window.location.hash = 'history'" 
                         :class="activeTab === 'history' ? 'bg-primary text-white font-bold shadow-xs' : 'text-content-secondary hover:text-content-primary'" 
                         class="px-3.5 py-2 rounded-xl transition shrink-0 flex items-center space-x-1.5 cursor-pointer">
-                    <span>📜</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></span>
                     <span>History & Ledger</span>
                 </button>
             </div>
@@ -1311,7 +1311,7 @@ function dashboardPortfolioApp() {
                     <div class="flex items-center space-x-2.5 flex-wrap gap-y-2">
                         <!-- Minimal Search Input -->
                         <div class="relative flex-1 sm:w-56">
-                            <span class="absolute left-3 top-2 text-content-tertiary text-xs">🔍</span>
+                            <span class="absolute left-3 top-2 text-content-tertiary text-xs"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></span>
                             <input type="text" x-model="searchQuery" placeholder="Search assets..." 
                                    class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-overlay border border-surface-border text-xs text-content-primary outline-none focus:border-primary font-sans transition placeholder:text-content-tertiary" />
                         </div>
@@ -1540,7 +1540,7 @@ function dashboardPortfolioApp() {
                         </div>
                     <% } else { %>
                         <div class="col-span-full py-12 text-center bg-white dark:bg-neutral-900 rounded-2xl border border-surface-border p-8 space-y-3">
-                            <span class="text-4xl">💼</span>
+                            <span class="text-4xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></span>
                             <h4 class="text-sm font-bold text-content-primary">No Assets in Custody</h4>
                             <p class="text-xs text-content-secondary max-w-sm mx-auto">Acquire fractional shares of top global equities or crypto assets directly with your available cash balance.</p>
                             <div class="pt-2">
@@ -1637,7 +1637,7 @@ function dashboardPortfolioApp() {
                         <p class="text-xs text-content-secondary mt-1">Open orders running on WebTrader prime STP execution.</p>
                     </div>
                     <a href="/webtrade/app" class="px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs shadow-md transition flex items-center space-x-1">
-                        <span>⚡ Trade on WebTrader</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Trade on WebTrader</span>
                     </a>
                 </div>
 
@@ -1696,7 +1696,7 @@ function dashboardPortfolioApp() {
                 </template>
                 <template x-if="!liveOpenTrades || liveOpenTrades.length === 0">
                     <div class="py-12 text-center space-y-3">
-                        <span class="text-4xl">📊</span>
+                        <span class="text-4xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
                         <h4 class="font-bold text-sm text-content-primary font-serif">No Active Positions Running</h4>
                         <p class="text-xs text-content-secondary max-w-sm mx-auto">You currently have no open margin trades. Launch WebTrader to place high-frequency trades across Forex, Crypto, Indices, and Commodities.</p>
                         <a href="/webtrade/app" class="inline-block px-5 py-2.5 rounded-2xl bg-primary text-white font-bold text-xs shadow-md">
@@ -1766,7 +1766,7 @@ function dashboardPortfolioApp() {
                     </div>
                 <% } else { %>
                     <div class="py-12 text-center space-y-3">
-                        <span class="text-4xl">👥</span>
+                        <span class="text-4xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></span>
                         <h4 class="font-bold text-sm text-content-primary font-serif">No Active Copy Subscriptions</h4>
                         <p class="text-xs text-content-secondary max-w-sm mx-auto">Copy trade top-performing verified traders with auditable track records and automatic risk parameters.</p>
                         <a href="/copy-trading/app" class="inline-block px-5 py-2.5 rounded-2xl bg-primary text-white font-bold text-xs shadow-md">
@@ -1788,7 +1788,7 @@ function dashboardPortfolioApp() {
                     <div class="space-y-3">
                         <div class="flex items-center space-x-3">
                             <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center text-2xl shadow-sm border border-amber-500/20">
-                                🛡️
+                                <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg>
                             </div>
                             <div>
                                 <div class="flex items-center space-x-2">
@@ -1837,7 +1837,7 @@ function dashboardPortfolioApp() {
                         </button>
 
                         <button type="button" @click="retirementInvestModal = true" class="px-5 py-3 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-xs shadow-md transition flex items-center space-x-2 cursor-pointer">
-                            <span>📈 Invest Cash</span>
+                            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg> Invest Cash</span>
                         </button>
 
                         <button type="button" @click="subaccountTransferDirection = 'retirement_to_primary'; subaccountTransferModal = true" class="px-4 py-3 rounded-2xl bg-surface-overlay hover:bg-surface-border text-content-primary border border-surface-border font-bold text-xs transition flex items-center space-x-1.5 cursor-pointer">
@@ -1845,7 +1845,7 @@ function dashboardPortfolioApp() {
                         </button>
 
                         <a href="/api/retirement/statement" target="_blank" class="px-4 py-3 rounded-2xl bg-surface-overlay hover:bg-surface-border text-content-secondary hover:text-content-primary border border-surface-border font-bold text-xs transition flex items-center space-x-1.5">
-                            <span>📜 Form 5498</span>
+                            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> Form 5498</span>
                         </a>
                     </div>
                 </div>
@@ -1854,7 +1854,7 @@ function dashboardPortfolioApp() {
                 <div class="glass-card rounded-3xl p-6 border border-surface-border shadow-sm space-y-3 bg-surface-raised">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-surface-border pb-3">
                         <div class="flex items-center space-x-2">
-                            <span class="text-base">📊</span>
+                            <span class="text-base"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
                             <h4 class="text-sm font-bold font-serif text-content-primary">2026 Tax-Year IRS Annual Contribution Limit</h4>
                         </div>
                         <span class="text-xs font-mono text-content-tertiary">
@@ -1885,7 +1885,7 @@ function dashboardPortfolioApp() {
                     
                     <div class="flex items-center justify-between border-b border-surface-border pb-3">
                         <div class="flex items-center space-x-2">
-                            <span class="text-base">💼</span>
+                            <span class="text-base"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></span>
                             <h4 class="text-sm font-bold font-serif text-content-primary">Retirement Holdings (<%= (typeof retirementHoldings !== 'undefined' && retirementHoldings) ? retirementHoldings.length : 0 %>)</h4>
                         </div>
                         <span class="text-xs font-mono text-gain font-bold flex items-center space-x-1">
@@ -2343,7 +2343,7 @@ function dashboardPortfolioApp() {
                     💵 Invest by Dollar ($)
                 </button>
                 <button type="button" @click="investMode = 'shares'" :class="investMode === 'shares' ? 'bg-surface-base text-primary font-bold shadow-sm' : 'text-content-tertiary hover:text-content-secondary'" class="flex-1 py-1.5 rounded-lg transition text-center">
-                    📊 Buy by Shares (Qty)
+                    <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg> Buy by Shares (Qty)
                 </button>
             </div>
 
@@ -2478,7 +2478,7 @@ function dashboardPortfolioApp() {
             <!-- Search & Filter Controls -->
             <div class="flex items-center gap-3 shrink-0">
                 <div class="relative flex-1">
-                    <span class="absolute left-3.5 top-2.5 text-content-tertiary text-sm">🔍</span>
+                    <span class="absolute left-3.5 top-2.5 text-content-tertiary text-sm"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></span>
                     <input type="text" x-model="discoverSearch" placeholder="Search catalog (e.g. TSLA, NVDA, ETH, Gold)..." class="w-full pl-9 pr-4 py-2.5 rounded-xl bg-surface-base border border-surface-border text-xs text-content-primary outline-none focus:border-primary font-mono" />
                 </div>
                 <div class="flex items-center space-x-1.5 font-mono text-xs">
@@ -2544,7 +2544,7 @@ function dashboardPortfolioApp() {
             <div class="flex items-start justify-between border-b border-surface-border pb-4 pt-1">
                 <div class="flex items-center space-x-3.5">
                     <div class="w-12 h-12 rounded-2xl bg-loss/20 text-loss flex items-center justify-center text-2xl font-bold border border-loss/30 shadow-lg shadow-loss/20">
-                        ⚠️
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     </div>
                     <div>
                         <span class="px-2 py-0.5 rounded text-[9px] font-extrabold uppercase font-mono bg-loss text-white tracking-widest">Hazard Protocol</span>
@@ -2584,10 +2584,10 @@ function dashboardPortfolioApp() {
             <!-- Safety Lock & Countdown Indicator -->
             <div class="p-3.5 bg-amber-500/10 rounded-2xl border border-amber-500/30 text-center space-y-2">
                 <div class="flex items-center justify-center space-x-2 font-mono font-bold text-xs text-amber-800">
-                    <span x-show="hazardCountdown > 0" class="animate-spin text-sm">⏳</span>
+                    <span x-show="hazardCountdown > 0" class="animate-spin text-sm"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
                     <span x-show="hazardCountdown > 0">Safety Lock Active: Confirmation unlocks in <strong class="text-loss text-sm" x-text="hazardCountdown + 's'"></strong></span>
                     <span x-show="hazardCountdown === 0" class="text-loss font-extrabold flex items-center space-x-1">
-                        <span>⚠️</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
                         <span>Safety Lock Disengaged &bull; Ready to Confirm</span>
                     </span>
                 </div>
@@ -2605,7 +2605,7 @@ function dashboardPortfolioApp() {
                         :disabled="hazardCountdown > 0 || liquidatingAll"
                         :class="hazardCountdown > 0 || liquidatingAll ? 'opacity-40 cursor-not-allowed bg-surface-overlay text-content-tertiary border border-surface-border' : 'bg-loss hover:bg-loss/90 text-white shadow-lg shadow-loss/25'"
                         class="w-full py-3.5 rounded-2xl font-bold text-xs transition flex items-center justify-center space-x-2">
-                    <span x-show="hazardCountdown > 0" x-text="'⚠️ Safety Lock Active (' + hazardCountdown + 's)'"></span>
+                    <span x-show="hazardCountdown > 0" x-text="'<svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg> Safety Lock Active (' + hazardCountdown + 's)'"></span>
                     <span x-show="hazardCountdown === 0 && !liquidatingAll">🚨 CONFIRM LIQUIDATION (SETTLE ALL TO CASH) &rarr;</span>
                     <span x-show="liquidatingAll" x-cloak>Liquidating Portfolio...</span>
                 </button>
@@ -2676,7 +2676,7 @@ function dashboardPortfolioApp() {
             
             <div class="flex justify-between items-center border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-xl">📈</span>
+                    <span class="text-xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg></span>
                     <h3 class="font-bold text-base font-serif text-content-primary">Invest Retirement Cash</h3>
                 </div>
                 <button type="button" @click="retirementInvestModal = false" class="text-content-tertiary hover:text-content-primary text-xl">&times;</button>
@@ -2865,7 +2865,7 @@ function dashboardPortfolioApp() {
             <div class="flex justify-between items-center border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-3">
                     <div class="w-10 h-10 rounded-2xl bg-loss/10 text-loss flex items-center justify-center text-xl font-bold">
-                        📉
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
                     </div>
                     <div>
                         <h3 class="font-bold text-base font-serif text-content-primary dark:text-white">Liquidate Position</h3>

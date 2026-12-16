@@ -845,10 +845,10 @@ function webTraderApp() {
                     <span x-text="soundEnabled ? '🔊 Sound' : '🔇 Muted'"></span>
                 </button>
                 <button type="button" @click="signalsDrawer = true" class="px-2.5 py-1 rounded-lg bg-gain/10 hover:bg-gain/20 text-gain border border-gain/30 font-bold text-[11px] transition flex items-center space-x-1">
-                    <span>🎯 AI Signals</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg> AI Signals</span>
                 </button>
                 <button type="button" @click="calendarModal = true" class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 font-bold text-[11px] transition flex items-center space-x-1">
-                    <span>📅 Calendar</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg> Calendar</span>
                 </button>
             </div>
 
@@ -897,13 +897,13 @@ function webTraderApp() {
                         @click="setSessionMode('crypto')" 
                         :class="sessionMode === 'crypto' ? 'bg-primary text-white shadow-md font-extrabold' : 'text-content-secondary hover:text-content-primary'" 
                         class="px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wider transition flex items-center space-x-1.5">
-                    <span>🪙 CRYPTO 24/7 SESSION</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg> CRYPTO 24/7 SESSION</span>
                 </button>
                 <button type="button" 
                         @click="setSessionMode('traditional')" 
                         :class="sessionMode === 'traditional' ? 'bg-primary text-white shadow-md font-extrabold' : 'text-content-secondary hover:text-content-primary'" 
                         class="px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wider transition flex items-center space-x-1.5">
-                    <span>🌐 TRADITIONAL MARKETS</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg> TRADITIONAL MARKETS</span>
                 </button>
             </div>
 
@@ -1020,7 +1020,7 @@ function webTraderApp() {
                 <!-- Search Input -->
                 <div class="relative">
                     <input type="text" x-model="searchMkt" :placeholder="sessionMode === 'crypto' ? 'Search crypto (BTC, SOL, TAO...)' : 'Search assets (EUR, XAU, US30...)'" class="w-full bg-surface-overlay border border-surface-border focus:border-primary text-content-primary text-[11px] rounded-lg pl-6 pr-2 py-1 outline-none font-mono" />
-                    <span class="absolute left-2 top-1 text-[10px] text-content-tertiary">🔍</span>
+                    <span class="absolute left-2 top-1 text-[10px] text-content-tertiary"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></span>
                 </div>
             </div>
 
@@ -1112,10 +1112,10 @@ function webTraderApp() {
                 <!-- Order Mode Tabs: Market vs Limit -->
                 <div class="grid grid-cols-2 gap-1.5 p-1 bg-surface-overlay rounded-xl border border-surface-border text-xs font-bold font-mono">
                     <button type="button" @click="orderMode = 'market'" :class="orderMode === 'market' ? 'bg-primary text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="py-1.5 rounded-lg transition">
-                        ⚡ Market Order
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Market Order
                     </button>
                     <button type="button" @click="orderMode = 'limit'" :class="orderMode === 'limit' ? 'bg-primary text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="py-1.5 rounded-lg transition">
-                        ⏳ Limit Order
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Limit Order
                     </button>
                 </div>
 
@@ -1237,17 +1237,17 @@ function webTraderApp() {
             <!-- Navigation Tabs: Open Positions vs Pending Orders -->
             <div class="flex items-center space-x-2">
                 <button type="button" @click="activePositionsTab = 'open'" :class="activePositionsTab === 'open' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition">
-                    <span>⚡ Open Positions</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Open Positions</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activePositionsTab === 'open' ? 'bg-white/20' : 'bg-surface-base'" x-text="positions.length"></span>
                 </button>
 
                 <button type="button" @click="activePositionsTab = 'pending'" :class="activePositionsTab === 'pending' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition">
-                    <span>⏳ Pending Orders</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Pending Orders</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activePositionsTab === 'pending' ? 'bg-white/20' : 'bg-surface-base'" x-text="pendingOrders.length"></span>
                 </button>
 
                 <button type="button" @click="activePositionsTab = 'history'" :class="activePositionsTab === 'history' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition">
-                    <span>📜 Trade History</span>
+                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> Trade History</span>
                     <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activePositionsTab === 'history' ? 'bg-white/20' : 'bg-surface-base'" x-text="closedTrades.length"></span>
                 </button>
             </div>
@@ -1256,10 +1256,10 @@ function webTraderApp() {
             <template x-if="activePositionsTab === 'history'">
                 <div class="flex flex-wrap items-center gap-2">
                     <a href="/trade-history/download?format=csv" class="px-3 py-1 rounded-lg bg-primary hover:bg-primary-dark text-white text-[10px] font-bold transition shadow-sm">
-                        ⬇ Download CSV
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg> Download CSV
                     </a>
                     <a href="/trade-history/statement" target="_blank" class="px-2.5 py-1 rounded-lg bg-surface-overlay hover:bg-surface-border border border-surface-border text-content-primary text-[10px] font-bold transition">
-                        📄 PDF Statement
+                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> PDF Statement
                     </a>
                     <a href="/trade-history" class="px-2.5 py-1 rounded-lg bg-surface-overlay hover:bg-surface-border border border-surface-border text-primary text-[10px] font-bold transition">
                         Full History &rarr;
@@ -1277,7 +1277,7 @@ function webTraderApp() {
                         &times; Close Losing
                     </button>
                     <button type="button" @click="closeAllPositions('all')" class="px-3 py-1 rounded-lg bg-loss text-white hover:bg-loss-dark shadow-sm text-[10px] font-bold transition flex items-center space-x-1">
-                        <span>⚡ Close All Positions</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Close All Positions</span>
                     </button>
                 </div>
             </template>
@@ -1417,7 +1417,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">📅</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
                         <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
@@ -1466,7 +1466,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">🎯</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
                         <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
@@ -1478,8 +1478,8 @@ function webTraderApp() {
             <!-- Bull / Bear Sentiment Ratio -->
             <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
                 <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain">🟢 Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss">🔴 Sellers: <span x-text="bearSentiment + '%'"></span></span>
+                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
+                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
                 </div>
                 <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
                     <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
@@ -1534,7 +1534,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">📅</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
                         <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
@@ -1583,7 +1583,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">🎯</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
                         <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
@@ -1595,8 +1595,8 @@ function webTraderApp() {
             <!-- Bull / Bear Sentiment Ratio -->
             <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
                 <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain">🟢 Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss">🔴 Sellers: <span x-text="bearSentiment + '%'"></span></span>
+                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
+                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
                 </div>
                 <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
                     <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
@@ -1651,7 +1651,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">📅</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
                         <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
@@ -1700,7 +1700,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">🎯</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
                         <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
@@ -1712,8 +1712,8 @@ function webTraderApp() {
             <!-- Bull / Bear Sentiment Ratio -->
             <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
                 <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain">🟢 Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss">🔴 Sellers: <span x-text="bearSentiment + '%'"></span></span>
+                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
+                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
                 </div>
                 <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
                     <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
@@ -1784,7 +1784,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">📅</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
                         <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
@@ -1833,7 +1833,7 @@ function webTraderApp() {
         <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
-                    <span class="text-2xl">🎯</span>
+                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
                         <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
@@ -1845,8 +1845,8 @@ function webTraderApp() {
             <!-- Bull / Bear Sentiment Ratio -->
             <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
                 <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain">🟢 Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss">🔴 Sellers: <span x-text="bearSentiment + '%'"></span></span>
+                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
+                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
                 </div>
                 <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
                     <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>

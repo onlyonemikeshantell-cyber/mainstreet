@@ -278,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <!-- Prominent Deposit CTA -->
                     <a href="/deposit" @click="handleItemClick('/deposit')" 
                        class="w-full py-2 px-3 rounded-xl bg-gain hover:bg-emerald-600 text-white font-bold text-xs text-center shadow-md shadow-gain/20 transition flex items-center justify-center space-x-1.5 active:scale-[0.98]">
-                        <span>⚡</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span>
                         <span>Deposit Funds</span>
                     </a>
                 </div>
@@ -374,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/dashboard' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm flex-shrink-0">📊</span>
+                        <span class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Portfolio Overview</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-gain bg-gain/10 px-1.5 py-0.5 rounded ml-1">LIVE</span>
                     </a>
@@ -388,7 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <a href="/dashboard#holdings" @click="handleItemClick('/dashboard#holdings', $event)"
                        :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
                        class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm flex-shrink-0">💼</span>
+                        <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Spot Holdings</span>
                         <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
                     </a>
@@ -407,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/transactions' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center text-sm flex-shrink-0">📜</span>
+                        <span class="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Account Statement</span>
                         <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
                     </a>
@@ -441,7 +441,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= !currentPath.includes('/webtrade') %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm flex-shrink-0">🖥️</span>
+                        <span class="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path stroke-linecap="round" d="M8 21h8m-4-4v4"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">WebTrader Terminal</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-sky-500 bg-sky-500/10 px-1.5 py-0.5 rounded ml-1">STP</span>
                     </a>
@@ -455,7 +455,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <a href="/dashboard#spot" @click="handleItemClick('/dashboard#spot', $event)"
                        :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
                        class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-sm flex-shrink-0">🎯</span>
+                        <span class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Spot Fractional Desk</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono text-content-tertiary ml-1">0% COMM</span>
                     </a>
@@ -469,7 +469,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <a href="/dashboard#cfd" @click="handleItemClick('/dashboard#cfd', $event)"
                        :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
                        class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center text-sm flex-shrink-0">⚡</span>
+                        <span class="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">CFD Margin Trading</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.5 rounded ml-1">100x</span>
                     </a>
@@ -502,7 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= !(currentPath.startsWith('/trade-history') || currentPath.startsWith('/trades/history')) %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0">📑</span>
+                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Trade History</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">CSV</span>
                     </a>
@@ -535,7 +535,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= !currentPath.includes('/copy-trading') %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-500 flex items-center justify-center text-sm flex-shrink-0">👥</span>
+                        <span class="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Copy Master Trading</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-violet-500 bg-violet-500/10 px-1.5 py-0.5 rounded ml-1">ALPHA</span>
                     </a>
@@ -549,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <a href="/dashboard#baskets" @click="handleItemClick('/dashboard#baskets', $event)"
                        :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
                        class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-cyan-500/10 text-cyan-500 flex items-center justify-center text-sm flex-shrink-0">📦</span>
+                        <span class="w-7 h-7 rounded-lg bg-cyan-500/10 text-cyan-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Thematic ETF Baskets</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono text-cyan-500 bg-cyan-500/10 px-1.5 py-0.5 rounded ml-1">AI/SEMI</span>
                     </a>
@@ -568,7 +568,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/retirement' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0">🛡️</span>
+                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Retirement IRA (Roth)</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">TAX-FREE</span>
                     </a>
@@ -613,7 +613,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/wallet' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm font-bold flex-shrink-0">👛</span>
+                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm font-bold flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm13 5h3"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 font-semibold truncate">Crypto Vault &amp; Wallet</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">WEB3</span>
                     </a>
@@ -682,7 +682,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/markets' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm flex-shrink-0">🌐</span>
+                        <span class="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Live Markets</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono text-primary ml-1">QUOTES</span>
                     </a>
@@ -701,7 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/analytics' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-500 flex items-center justify-center text-sm flex-shrink-0">📊</span>
+                        <span class="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Market Screener</span>
                         <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
                     </a>
@@ -732,7 +732,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/settings' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm flex-shrink-0">🛡️</span>
+                        <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Identity & KYC Tier</span>
                         <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-emerald-500 ml-1">TIER-1</span>
                     </a>
@@ -751,7 +751,7 @@ document.addEventListener('DOMContentLoaded', () => {
                            'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/security' %>
                        }"
                        class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm flex-shrink-0">🔒</span>
+                        <span class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4"/></svg></span>
                         <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Security & 2FA Vault</span>
                         <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
                     </a>
@@ -802,7 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 {title: 'Security & 2FA Vault', tags: 'security 2fa two-factor authentication password'},
                 {title: 'Affiliate Program', tags: 'referrals affiliate introducing broker commission 5%'}
             ])" class="py-6 text-center space-y-1.5 px-2">
-                <div class="text-xl">🔍</div>
+                <div class="text-xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></div>
                 <p class="text-xs font-semibold text-content-primary dark:text-white">No results for "<span x-text="q"></span>"</p>
                 <button @click="$store.sidebar.searchQuery = ''" class="text-xs text-primary font-bold hover:underline">Clear filter</button>
             </div>

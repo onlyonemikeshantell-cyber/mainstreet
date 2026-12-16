@@ -370,6 +370,15 @@
     // Official High-Resolution Local Crypto Logos (/public/img/crypto/*.png)
     const CRYPTO_IMG_SET = new Set(['BTC', 'ETH', 'USDT', 'USDC', 'SOL', 'BNB', 'XRP', 'ADA', 'AVAX', 'DOGE', 'DOT', 'LINK', 'UNI', 'NEAR', 'LTC', 'MATIC', 'SUI', 'APT', 'TON', 'TAO', 'RENDER', 'FET', 'AAVE', 'ARB', 'OP', 'PEPE', 'SHIB', 'HYPE', 'ONDO', 'BGB', 'HBAR', 'XLM', 'ENA', 'VIRTUAL', 'WIF', 'BONK', 'KAS', 'OM', 'SEI', 'INJ', 'PENDLE', 'JUP', 'AERO', 'WLD', 'TRX']);
 
+    let _svgUid = 0;
+    function withUniqueSvgIds(svg) {
+        if (!svg || svg.indexOf('id="') === -1) return svg;
+        const suffix = '_' + (++_svgUid);
+        return svg
+            .replace(/id="([^"]+)"/g, (_, id) => `id="${id}${suffix}"`)
+            .replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${id}${suffix})`);
+    }
+
     window.getInstrumentLogo = function(rawSymbol, category = '', extraClass = 'w-7 h-7') {
         if (!rawSymbol) return '';
         const sym = String(rawSymbol).trim().toUpperCase();
@@ -385,12 +394,12 @@
         
         // Exact match
         if (LOGOS[sym]) {
-            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-xl overflow-hidden shadow-xs select-none">${LOGOS[sym]}</div>`;
+            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-xl overflow-hidden shadow-xs select-none">${withUniqueSvgIds(LOGOS[sym])}</div>`;
         }
 
         // Stripped /USD or /USDT match (e.g. BTC/USD -> BTC)
         if (LOGOS[base]) {
-            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-xl overflow-hidden shadow-xs select-none">${LOGOS[base]}</div>`;
+            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-xl overflow-hidden shadow-xs select-none">${withUniqueSvgIds(LOGOS[base])}</div>`;
         }
 
         // Elegant Dynamic Brand Chip Fallback
@@ -404,6 +413,6 @@
         if (!rawSymbol) return '';
         const sym = String(rawSymbol).trim().toUpperCase();
         const base = sym.split('/')[0].split('-')[0].trim();
-        return LOGOS[sym] || LOGOS[base] || '';
+        return withUniqueSvgIds(LOGOS[sym] || LOGOS[base] || '');
     };
 })();

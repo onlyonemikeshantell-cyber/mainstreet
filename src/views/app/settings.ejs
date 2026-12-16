@@ -36,7 +36,7 @@
                                 </span>
                             <% } else if (user.kyc_status === 'pending') { %>
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30 flex items-center space-x-1">
-                                    <span>⏳</span>
+                                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
                                     <span>Under Review</span>
                                 </span>
                             <% } else if (user.kyc_status === 'rejected') { %>
@@ -67,13 +67,13 @@
                     <button type="button" @click="activeTab = 'kyc'"
                             :class="activeTab === 'kyc' ? 'bg-primary text-white shadow-md font-bold' : 'text-content-secondary hover:text-content-primary font-semibold'"
                             class="px-5 py-2 rounded-xl text-xs transition flex items-center space-x-2 cursor-pointer">
-                        <span>🪪</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path stroke-linecap="round" d="M14 10h4m-4 4h4"/></svg></span>
                         <span>Identity Verification</span>
                     </button>
                     <button type="button" @click="activeTab = 'security'"
                             :class="activeTab === 'security' ? 'bg-primary text-white shadow-md font-bold' : 'text-content-secondary hover:text-content-primary font-semibold'"
                             class="px-5 py-2 rounded-xl text-xs transition flex items-center space-x-2 cursor-pointer">
-                        <span>🔐</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4"/></svg></span>
                         <span>Security & Access</span>
                     </button>
                 </div>
@@ -127,7 +127,7 @@
                 <% } else if (user.kyc_status === 'pending') { %>
                     <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start space-x-3.5 text-xs">
                         <div class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold text-sm shrink-0 mt-0.5">
-                            ⏳
+                            <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         </div>
                         <div class="space-y-1">
                             <h4 class="font-bold text-content-primary">Compliance Review in Progress</h4>
@@ -208,7 +208,7 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div class="flex items-center space-x-3.5">
                                 <div class="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold text-2xl shadow-sm shrink-0">
-                                    🪪
+                                    <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path stroke-linecap="round" d="M14 10h4m-4 4h4"/></svg>
                                 </div>
                                 <div>
                                     <div class="flex items-center space-x-2">
@@ -340,7 +340,7 @@
             <div class="bg-surface-raised border border-surface-border rounded-3xl p-6 sm:p-7 shadow-xl space-y-4" x-data="{ showQrSetup: false }">
                 <div class="flex items-center justify-between border-b border-surface-border pb-3">
                     <div class="flex items-center space-x-2.5">
-                        <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">🔒</div>
+                        <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4"/></svg></div>
                         <h2 class="text-sm font-bold uppercase tracking-wider text-content-primary">Two-Factor Auth (2FA)</h2>
                     </div>
                     <span class="px-2.5 py-0.5 rounded-full text-[10px] uppercase font-bold <%= user.two_factor_enabled ? 'bg-gain/20 text-gain border border-gain/30' : 'bg-surface-overlay text-content-tertiary border border-surface-border' %>">
@@ -390,7 +390,7 @@
             <!-- Password Change Card -->
             <div class="bg-surface-raised border border-surface-border rounded-3xl p-6 sm:p-7 shadow-xl space-y-4">
                 <div class="flex items-center space-x-2.5 border-b border-surface-border pb-3">
-                    <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">🔑</div>
+                    <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-sm"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a4 4 0 11-7.75 1.4L3 12.65V16h3.35l1.5-1.5H10v-2h2l1.4-1.4A4 4 0 0115 7z"/></svg></div>
                     <h2 class="text-sm font-bold uppercase tracking-wider text-content-primary">Change Password</h2>
                 </div>
                 

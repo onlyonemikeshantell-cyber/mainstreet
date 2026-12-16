@@ -617,7 +617,7 @@ if (window.Alpine) {
         <!-- Global Flash Messages -->
         <% if (typeof flash !== 'undefined' && flash && flash.error) { %>
             <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center space-x-2">
-                <span>⚠️</span>
+                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
                 <span><%= flash.error %></span>
             </div>
         <% } %>
@@ -631,11 +631,11 @@ if (window.Alpine) {
 
         <!-- Validation Error & Status Alerts -->
         <div x-show="step === 1 && step1Error" class="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center space-x-2" x-cloak>
-            <span>⚠️</span>
+            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
             <span x-text="step1Error"></span>
         </div>
         <div x-show="step === 2 && step2Error" class="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center space-x-2" x-cloak>
-            <span>⚠️</span>
+            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
             <span x-text="step2Error"></span>
         </div>
         <div x-show="step === 2 && step2Success" class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center space-x-2" x-cloak>
@@ -643,11 +643,11 @@ if (window.Alpine) {
             <span x-text="step2Success"></span>
         </div>
         <div x-show="step === 3 && step3Error" class="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center space-x-2" x-cloak>
-            <span>⚠️</span>
+            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
             <span x-text="step3Error"></span>
         </div>
         <div x-show="step === 4 && step4Error" class="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center space-x-2" x-cloak>
-            <span>⚠️</span>
+            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg></span>
             <span x-text="step4Error"></span>
         </div>
 
@@ -802,7 +802,7 @@ if (window.Alpine) {
 
                 <!-- Spam Folder Notice -->
                 <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs leading-relaxed flex items-start space-x-2.5">
-                    <span class="text-base leading-none mt-0.5">📨</span>
+                    <span class="text-base leading-none mt-0.5"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg></span>
                     <div><strong>Check your Inbox & Spam:</strong> Enter the 6-digit code sent from <strong>support@mainstreetcapitalx.com</strong> to <strong class="font-mono" x-text="email"></strong>.</div>
                 </div>
 
@@ -810,7 +810,7 @@ if (window.Alpine) {
                 <div x-show="fallbackCode" class="p-3.5 rounded-2xl bg-gradient-to-r from-primary/15 via-primary/5 to-surface-overlay border border-primary/30 space-y-2 shadow-sm" x-cloak>
                     <div class="flex items-center justify-between">
                         <div class="flex items-center space-x-2">
-                            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-primary text-white text-xs font-bold">🔑</span>
+                            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-primary text-white text-xs font-bold"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a4 4 0 11-7.75 1.4L3 12.65V16h3.35l1.5-1.5H10v-2h2l1.4-1.4A4 4 0 0115 7z"/></svg></span>
                             <span class="text-[11px] uppercase tracking-wider font-mono font-bold text-primary">Your Security Code</span>
                         </div>
                         <button type="button" @click="autoFillFallbackCode()"
@@ -958,7 +958,7 @@ if (window.Alpine) {
                             </template>
                             <template x-if="!frontPreview">
                                 <div class="space-y-1 py-1">
-                                    <span class="text-2xl block">🪪</span>
+                                    <span class="text-2xl block"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path stroke-linecap="round" d="M14 10h4m-4 4h4"/></svg></span>
                                     <div class="text-[11px] font-bold text-content-primary">Upload Front Photo</div>
                                     <div class="text-[9px] text-content-tertiary">PNG, JPG, or JPEG up to 10MB</div>
                                 </div>
@@ -973,7 +973,7 @@ if (window.Alpine) {
                             </label>
                             <button type="button" @click="startIdCamera('front')"
                                     class="py-2 px-3 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold transition flex items-center space-x-1 cursor-pointer">
-                                <span>📸</span>
+                                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l2-2h6l2 2h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg></span>
                                 <span>Snap</span>
                             </button>
                         </div>
@@ -1000,7 +1000,7 @@ if (window.Alpine) {
                             </template>
                             <template x-if="!backPreview">
                                 <div class="space-y-1 py-1">
-                                    <span class="text-2xl block">🔄</span>
+                                    <span class="text-2xl block"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></span>
                                     <div class="text-[11px] font-bold text-content-primary">Upload Back Photo</div>
                                     <div class="text-[9px] text-content-tertiary" x-text="docType === 'International Passport' ? 'Optional for Passports' : 'PNG, JPG, or JPEG up to 10MB'"></div>
                                 </div>
@@ -1015,7 +1015,7 @@ if (window.Alpine) {
                             </label>
                             <button type="button" @click="startIdCamera('back')"
                                     class="py-2 px-3 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold transition flex items-center space-x-1 cursor-pointer">
-                                <span>📸</span>
+                                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l2-2h6l2 2h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg></span>
                                 <span>Snap</span>
                             </button>
                         </div>
@@ -1073,7 +1073,7 @@ if (window.Alpine) {
                         <!-- Standby Prompt -->
                         <template x-if="!liveCameraActive && !selfiePreview">
                             <div class="text-center p-4 space-y-2 text-white">
-                                <span class="text-3xl block">👤</span>
+                                <span class="text-3xl block"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg></span>
                                 <div class="text-xs font-bold">Face Camera Ready</div>
                                 <div class="text-[11px] text-slate-400 max-w-xs mx-auto">Click below to activate camera and take a quick portrait snapshot.</div>
                             </div>
@@ -1085,14 +1085,14 @@ if (window.Alpine) {
                         <template x-if="liveCameraActive">
                             <button type="button" @click="captureLiveness()"
                                     class="px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white font-bold text-xs uppercase shadow-lg shadow-cyan-500/25 transition cursor-pointer flex items-center space-x-1.5">
-                                <span>📸</span>
+                                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l2-2h6l2 2h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg></span>
                                 <span>Capture Photo</span>
                             </button>
                         </template>
                         <template x-if="!liveCameraActive">
                             <button type="button" @click="startLivenessCamera()"
                                     class="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs uppercase shadow transition cursor-pointer flex items-center space-x-1.5">
-                                <span>📹</span>
+                                <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg></span>
                                 <span x-text="selfiePreview ? 'Retake Photo' : 'Start Camera'"></span>
                             </button>
                         </template>
@@ -1102,7 +1102,7 @@ if (window.Alpine) {
                 <!-- Camera notice if permission denied or unavailable -->
                 <div x-show="liveCameraError" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs space-y-1" x-cloak>
                     <div class="font-bold flex items-center space-x-1">
-                        <span>ℹ️</span>
+                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 16v-4m0-4h.01"/></svg></span>
                         <span>Camera Notice</span>
                     </div>
                     <p class="text-[11px] leading-relaxed" x-text="liveCameraError"></p>
