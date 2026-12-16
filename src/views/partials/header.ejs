@@ -517,7 +517,12 @@
 
     <!-- Main Content Wrapper with Dynamic Left Offset for Retractable Sidebar -->
     <div id="main-content-wrapper" 
-         class="flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out <%= (typeof user !== 'undefined' && user) ? 'lg:ml-72' : '' %>">
+         class="flex-1 flex flex-col min-w-0 transition-all duration-200 ease-out <%= (typeof user !== 'undefined' && user) ? 'lg:ml-64' : '' %>">
+    <% if (typeof user !== 'undefined' && user) { %>
+        <script>
+        (function(){try{if(window.innerWidth>=1024){var m=localStorage.getItem('txe_sidebar_mode');var w=document.getElementById('main-content-wrapper');if(w&&m==='retracted'){w.classList.remove('lg:ml-64');w.classList.add('lg:ml-[68px]');}else if(w&&m==='hidden'){w.classList.remove('lg:ml-64');w.classList.add('lg:ml-0');}}}catch(e){}})();
+        </script>
+    <% } %>
 
         <!-- Apple-Style Floating Frosted Header -->
         <header x-data="{ mobileOpen: false }" class="sticky top-0 z-40 bg-white/95 dark:bg-[#161617]/95 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.08] transition-colors duration-200 shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.3)]">
@@ -554,6 +559,8 @@
                                         else if (currentPath.startsWith('/withdraw')) breadcrumbSection = 'Withdraw';
                                         else if (currentPath.startsWith('/transactions')) breadcrumbSection = 'Statements';
                                         else if (currentPath.startsWith('/trade-history') || currentPath.startsWith('/trades/history')) breadcrumbSection = 'Trade History';
+                                        else if (currentPath.startsWith('/dividends')) breadcrumbSection = 'Dividends';
+                                        else if (currentPath.startsWith('/analytics')) breadcrumbSection = 'Analytics';
                                         else if (currentPath.startsWith('/settings') || currentPath.startsWith('/profile')) breadcrumbSection = 'Settings';
                                         else if (currentPath.startsWith('/retirement')) breadcrumbSection = 'Retirement';
                                         else if (currentPath.startsWith('/referrals')) breadcrumbSection = 'Affiliates';
@@ -762,7 +769,7 @@
                                         <button type="button" 
                                                 @click="subaccountOpen = false; window.dispatchEvent(new CustomEvent('open-subaccount-transfer'))" 
                                                 class="w-full flex items-center space-x-2 px-2.5 py-1.5 rounded-lg text-content-secondary dark:text-neutral-300 hover:text-content-primary dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition font-semibold text-[11px] text-left cursor-pointer">
-                                            <span>⇄</span>
+                                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
                                             <span>Transfer Between Subaccounts</span>
                                         </button>
                                     </div>
@@ -858,19 +865,20 @@
 
                             <!-- Apple Dark / Light Mode Toggle Button -->
                             <div x-data="{
-                                isDark: localStorage.getItem('theme') === 'dark',
+                                isDark: document.documentElement.classList.contains('dark'),
+                                init() {
+                                    const obs = new MutationObserver(() => {
+                                        this.isDark = document.documentElement.classList.contains('dark');
+                                    });
+                                    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+                                },
                                 toggleTheme() {
-                                    this.isDark = !this.isDark;
-                                    if (this.isDark) {
-                                        document.documentElement.classList.add('dark');
-                                        localStorage.setItem('theme', 'dark');
-                                    } else {
-                                        document.documentElement.classList.remove('dark');
-                                        localStorage.setItem('theme', 'light');
-                                    }
+                                    this.isDark = !document.documentElement.classList.contains('dark');
+                                    document.documentElement.classList.toggle('dark', this.isDark);
+                                    localStorage.setItem('theme', this.isDark ? 'dark' : 'light');
                                 }
                             }" class="flex items-center shrink-0">
-                                <button @click="toggleTheme()" class="p-1.5 sm:p-2 rounded-full text-content-secondary hover:text-content-primary hover:bg-black/5 dark:hover:bg-white/10 transition active:scale-[0.95]" :title="isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'">
+                                <button @click="toggleTheme()" class="p-1.5 sm:p-2 rounded-full text-content-secondary hover:text-content-primary hover:bg-black/5 dark:hover:bg-white/10 transition active:scale-[0.95]" :title="isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'" :aria-label="isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'">
                                     <svg x-show="!isDark" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
                                     </svg>

@@ -1,30 +1,43 @@
 <!-- ============================================================================== -->
 <!-- MAINSTREET CAPITAL EXCHANGE DOCKABLE & RETRACTABLE COMMAND SIDEBAR             -->
-<!-- High-End Institutional Trading Platform Navigation with Dual State Rail        -->
+<!-- High-End Institutional Trading Platform Navigation with Zero-Reflow Peek Rail  -->
 <!-- ============================================================================== -->
 
 <script>
 document.addEventListener('alpine:init', () => {
-    // Determine default mode: users on app pages prefer expanded, or restore from localStorage
-    const savedMode = localStorage.getItem('txe_sidebar_mode');
-    const isAppPage = window.location.pathname.startsWith('/dashboard') || 
-                      window.location.pathname.startsWith('/deposit') || 
-                      window.location.pathname.startsWith('/withdraw') || 
-                      window.location.pathname.startsWith('/transactions') || 
-                      window.location.pathname.startsWith('/trade-history') || 
-                      window.location.pathname.startsWith('/settings') || 
-                      window.location.pathname.startsWith('/referrals') || 
-                      window.location.pathname.startsWith('/webtrade') ||
-                      window.location.pathname.startsWith('/copy-trading');
-    const initialMode = savedMode || 'retracted';
+    const rawSaved = localStorage.getItem('txe_sidebar_mode');
+    const savedMode = (rawSaved === 'expanded' || rawSaved === 'retracted' || rawSaved === 'hidden') ? rawSaved : null;
+    const initialMode = savedMode || 'expanded';
 
     const sidebarStore = {
         mode: initialMode, // 'expanded' | 'retracted' | 'hidden'
+        hoverPeek: false,
+        _peekTimer: null,
         mobileOpen: false,
-        searchQuery: '',
         open: true, // legacy alias
 
+        _clearPeekTimer() {
+            if (this._peekTimer) {
+                clearTimeout(this._peekTimer);
+                this._peekTimer = null;
+            }
+        },
+        startPeek() {
+            if (window.innerWidth < 1024 || this.mode !== 'retracted') return;
+            this._clearPeekTimer();
+            this._peekTimer = setTimeout(() => {
+                if (this.mode === 'retracted') {
+                    this.hoverPeek = true;
+                }
+            }, 120);
+        },
+        stopPeek() {
+            this._clearPeekTimer();
+            this.hoverPeek = false;
+        },
         toggleRetract() {
+            this._clearPeekTimer();
+            this.hoverPeek = false;
             this.mode = (this.mode === 'retracted') ? 'expanded' : 'retracted';
             localStorage.setItem('txe_sidebar_mode', this.mode);
             this.updateLayoutOffset();
@@ -33,6 +46,8 @@ document.addEventListener('alpine:init', () => {
             if (window.innerWidth < 1024) {
                 this.mobileOpen = !this.mobileOpen;
             } else {
+                this._clearPeekTimer();
+                this.hoverPeek = false;
                 if (this.mode === 'hidden') {
                     this.mode = localStorage.getItem('txe_sidebar_prev_mode') || 'expanded';
                 } else {
@@ -47,11 +62,15 @@ document.addEventListener('alpine:init', () => {
             this.toggleVisibility();
         },
         expand() {
+            this._clearPeekTimer();
+            this.hoverPeek = false;
             this.mode = 'expanded';
             localStorage.setItem('txe_sidebar_mode', 'expanded');
             this.updateLayoutOffset();
         },
         retract() {
+            this._clearPeekTimer();
+            this.hoverPeek = false;
             this.mode = 'retracted';
             localStorage.setItem('txe_sidebar_mode', 'retracted');
             this.updateLayoutOffset();
@@ -62,11 +81,11 @@ document.addEventListener('alpine:init', () => {
         updateLayoutOffset() {
             const wrapper = document.getElementById('main-content-wrapper');
             if (wrapper && window.innerWidth >= 1024) {
-                wrapper.classList.remove('lg:ml-72', 'lg:ml-[72px]', 'lg:ml-0');
+                wrapper.classList.remove('lg:ml-72', 'lg:ml-64', 'lg:ml-[72px]', 'lg:ml-[68px]', 'lg:ml-0');
                 if (this.mode === 'expanded') {
-                    wrapper.classList.add('lg:ml-72');
+                    wrapper.classList.add('lg:ml-64');
                 } else if (this.mode === 'retracted') {
-                    wrapper.classList.add('lg:ml-[72px]');
+                    wrapper.classList.add('lg:ml-[68px]');
                 } else {
                     wrapper.classList.add('lg:ml-0');
                 }
@@ -75,38 +94,25 @@ document.addEventListener('alpine:init', () => {
     };
 
     Alpine.store('sidebar', sidebarStore);
-    Alpine.store('sidepanel', sidebarStore); // maintain legacy compatibility
+    Alpine.store('sidepanel', sidebarStore);
 });
 
-// Global Keyboard Shortcuts (Ctrl+B / Cmd+B for Sidebar, Esc to close/retract, Ctrl+K for search)
+// Global Keyboard Shortcuts (Ctrl+B / Cmd+B to pin/collapse sidebar, Esc for mobile drawer)
 window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'b' || e.key === 'B')) {
         e.preventDefault();
-        if (window.Alpine) {
+        if (window.Alpine && Alpine.store('sidebar')) {
             Alpine.store('sidebar').toggleRetract();
         }
     }
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
-        e.preventDefault();
-        if (window.Alpine) {
-            const sb = Alpine.store('sidebar');
-            if (sb.mode === 'retracted') sb.expand();
-            sb.open = true;
-            setTimeout(() => {
-                const input = document.getElementById('sidebar-search-input');
-                if (input) { input.focus(); input.select(); }
-            }, 50);
-        }
-    }
     if (e.key === 'Escape') {
-        if (window.Alpine) {
+        if (window.Alpine && Alpine.store('sidebar')) {
             const sb = Alpine.store('sidebar');
             if (sb.mobileOpen) sb.closeMobile();
         }
     }
 });
 
-// Ensure main layout adjusts smoothly on load
 document.addEventListener('DOMContentLoaded', () => {
     if (window.Alpine && Alpine.store('sidebar')) {
         Alpine.store('sidebar').updateLayoutOffset();
@@ -114,25 +120,42 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
+<%
+    const _p = typeof currentPath !== 'undefined' ? currentPath : '';
+    const isPortfolioActive = _p === '/dashboard';
+    const isWebtradeActive = _p.startsWith('/webtrade');
+    const isMarketsActive = _p.startsWith('/markets');
+    const isCopyActive = _p.startsWith('/copy-trading');
+    const isWalletActive = _p.startsWith('/wallet');
+    const isWithdrawActive = _p.startsWith('/withdraw');
+    const isTradeHistoryActive = _p.startsWith('/trade-history') || _p.startsWith('/trades/history');
+    const isTransactionsActive = _p.startsWith('/transactions');
+    const isDividendsActive = _p.startsWith('/dividends');
+    const isAnalyticsActive = _p.startsWith('/analytics');
+    const isRetirementActive = _p.startsWith('/retirement');
+    const isReferralsActive = _p.startsWith('/referrals');
+    const isSettingsActive = _p.startsWith('/settings') || _p.startsWith('/profile');
+    const isSecurityActive = _p.startsWith('/security');
+%>
+
 <div x-data="{
     isMobile: window.innerWidth < 1024,
     init() {
         window.addEventListener('resize', () => {
             this.isMobile = window.innerWidth < 1024;
+            if (!this.isMobile && $store.sidebar) {
+                $store.sidebar.updateLayoutOffset();
+            }
         });
     },
     get mode() { return $store.sidebar ? $store.sidebar.mode : 'expanded'; },
-    get isRetracted() { return !this.isMobile && (this.mode === 'retracted'); },
-    get isExpanded() { return this.isMobile || (this.mode === 'expanded'); },
-    get q() { return $store.sidebar ? $store.sidebar.searchQuery.toLowerCase().trim() : ''; },
-    matches(text, tags = '') {
-        if (!this.q) return true;
-        const query = this.q;
-        return text.toLowerCase().includes(query) || tags.toLowerCase().includes(query);
-    },
-    categoryMatches(items) {
-        if (!this.q) return true;
-        return items.some(item => this.matches(item.title, item.tags || ''));
+    get isVisualExpanded() { return this.isMobile || this.mode === 'expanded' || (this.mode === 'retracted' && $store.sidebar && $store.sidebar.hoverPeek); },
+    get isVisualRetracted() { return !this.isVisualExpanded; },
+    openPalette() {
+        window.dispatchEvent(new CustomEvent('open-command-palette'));
+        if (this.isMobile && $store.sidebar) {
+            $store.sidebar.closeMobile();
+        }
     },
     handleItemClick(url, event) {
         const isDashboard = window.location.pathname.replace(/\/$/, '') === '/dashboard';
@@ -143,13 +166,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (window.location.hash !== '#' + hash) {
                     try {
                         history.pushState(null, null, '#' + hash);
-                    } catch(e) {
+                    } catch (e) {
                         window.location.hash = hash;
                     }
                 }
                 window.dispatchEvent(new CustomEvent('switch-dashboard-tab', { detail: { tab: hash } }));
                 setTimeout(() => {
-                    const el = document.getElementById(hash) || 
+                    const el = document.getElementById(hash) ||
                                document.getElementById('dashboard-' + hash) ||
                                document.getElementById('dashboard-tabs');
                     if (el) {
@@ -162,7 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.location.hash) {
                 try {
                     history.pushState(null, null, '/dashboard');
-                } catch(e) {
+                } catch (e) {
                     window.location.hash = '';
                 }
             }
@@ -174,9 +197,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 }" x-cloak>
 
-    <!-- 1. MOBILE BACKDROP OVERLAY -->
+    <!-- Mobile Backdrop Overlay -->
     <div x-show="$store.sidebar && $store.sidebar.mobileOpen"
-         x-transition:enter="transition-opacity ease-out duration-300"
+         x-transition:enter="transition-opacity ease-out duration-250"
          x-transition:enter-start="opacity-0"
          x-transition:enter-end="opacity-100"
          x-transition:leave="transition-opacity ease-in duration-200"
@@ -186,740 +209,522 @@ document.addEventListener('DOMContentLoaded', () => {
          class="fixed inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-md z-[90] lg:hidden"
          style="display: none;"></div>
 
-    <!-- 2. RETRACTABLE SIDEBAR CONTAINER -->
-    <aside :class="{
+    <!-- Retractable Command Sidebar -->
+    <aside @mouseenter="$store.sidebar && $store.sidebar.startPeek()"
+           @mouseleave="$store.sidebar && $store.sidebar.stopPeek()"
+           :class="{
                'translate-x-0': $store.sidebar && $store.sidebar.mobileOpen,
                '-translate-x-full lg:translate-x-0': !$store.sidebar || !$store.sidebar.mobileOpen,
-               'lg:w-72': isExpanded,
-               'lg:w-[72px]': isRetracted,
+               'lg:w-64': isVisualExpanded,
+               'lg:w-[68px]': isVisualRetracted,
+               'lg:shadow-2xl': mode === 'retracted' && $store.sidebar && $store.sidebar.hoverPeek,
                'lg:-translate-x-full': mode === 'hidden'
            }"
-           class="fixed top-0 bottom-0 left-0 w-72 max-w-[85vw] z-[95] bg-white/95 dark:bg-[#111215]/95 backdrop-blur-2xl border-r border-black/[0.08] dark:border-white/[0.08] shadow-[0_10px_35px_rgba(0,0,0,0.06)] flex flex-col justify-between transition-all duration-300 ease-in-out select-none" @mouseenter="$store.sidebar.expand()" @mouseleave="$store.sidebar.retract()">
+           class="fixed top-0 bottom-0 left-0 w-64 max-w-[85vw] z-[95] bg-white/95 dark:bg-[#111215]/95 backdrop-blur-2xl border-r border-black/[0.08] dark:border-white/[0.08] shadow-[0_8px_30px_rgba(0,0,0,0.05)] flex flex-col justify-between transition-[width,transform,box-shadow] duration-200 ease-out select-none">
 
-        <!-- ============================================================================== -->
-        <!-- HEADER: BRAND + RETRACT / EXPAND TOGGLE BUTTON                                 -->
-        <!-- ============================================================================== -->
-        <div class="h-16 px-3.5 sm:px-4 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] bg-black/[0.01] dark:bg-white/[0.01]">
-            
-            <!-- Expanded Brand Header -->
-            <div x-show="isExpanded" x-transition.opacity.duration.200ms class="flex items-center space-x-2.5 overflow-hidden">
-                <a href="/" class="flex items-center space-x-2.5 group">
-                    <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet Capital Exchange" class="w-8 h-8 rounded-xl object-contain drop-shadow-sm group-hover:scale-105 transition" />
-                    <div class="leading-tight">
-                        <div class="flex items-center space-x-1.5">
-                            <span class="text-xs font-black tracking-wider uppercase font-serif text-content-primary dark:text-white">MAINSTREET</span>
-                            <span class="px-1 py-0.2 rounded text-[8px] font-mono font-bold uppercase bg-primary/10 dark:bg-primary/20 text-primary dark:text-sky-400">PRIME</span>
-                        </div>
-                        <p class="text-[10px] text-content-secondary dark:text-neutral-400 font-mono">Institutional Broker</p>
+        <!-- ================================================================== -->
+        <!-- HEADER: BRAND LOGO + DESKTOP PIN/COLLAPSE TOGGLE + MOBILE CLOSE    -->
+        <!-- ================================================================== -->
+        <div class="h-14 px-3.5 flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] shrink-0">
+            <!-- Expanded / Peeking Brand Header -->
+            <div x-show="isVisualExpanded" class="flex items-center min-w-0">
+                <a href="/" class="flex items-center space-x-2.5 group min-w-0">
+                    <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet Capital Exchange" class="w-7 h-7 rounded-lg object-contain shrink-0 dark:hidden group-hover:scale-105 transition" />
+                    <img src="/img/brand/mainstreet-logo-light.png" alt="Mainstreet Capital Exchange" class="w-7 h-7 rounded-lg object-contain shrink-0 hidden dark:block group-hover:scale-105 transition" />
+                    <div class="leading-tight min-w-0">
+                        <div class="text-[11px] font-black tracking-wider uppercase font-serif text-content-primary dark:text-white truncate">MAINSTREET</div>
+                        <p class="text-[10px] text-content-tertiary dark:text-neutral-400 font-mono truncate">Capital Exchange</p>
                     </div>
                 </a>
             </div>
 
             <!-- Retracted Brand Monogram -->
-            <div x-show="isRetracted" x-transition.opacity.duration.200ms class="mx-auto">
-                <a href="/" class="w-9 h-9 flex items-center justify-center hover:scale-105 transition" title="Mainstreet Capital Exchange Prime">
-                    <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet" class="w-8 h-8 object-contain drop-shadow-sm" />
+            <div x-show="isVisualRetracted" class="mx-auto">
+                <a href="/" class="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition" title="Mainstreet Capital Exchange" aria-label="Mainstreet Capital Exchange Home">
+                    <img src="/img/brand/mainstreet-logo.png" alt="Mainstreet" class="w-7 h-7 object-contain dark:hidden" />
+                    <img src="/img/brand/mainstreet-logo-light.png" alt="Mainstreet" class="w-7 h-7 object-contain hidden dark:block" />
                 </a>
             </div>
 
-            <!-- Tactile Retract / Expand Button (Desktop) & Close Button (Mobile) -->
-            <div class="flex items-center space-x-1">
-                <!-- Desktop Retract/Expand Toggle -->
-                
+            <!-- Header Action Controls -->
+            <div class="flex items-center shrink-0">
+                <!-- Desktop Pin / Collapse Button -->
+                <button x-show="isVisualExpanded"
+                        type="button"
+                        @click="$store.sidebar.toggleRetract()"
+                        :aria-label="mode === 'expanded' ? 'Collapse sidebar' : 'Pin sidebar open'"
+                        :title="mode === 'expanded' ? 'Collapse sidebar (⌘B)' : 'Pin sidebar open (⌘B)'"
+                        class="hidden lg:flex w-7 h-7 rounded-lg items-center justify-center text-content-tertiary hover:text-content-primary dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer">
+                    <svg x-show="mode === 'expanded'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18.75 19.5l-7.5-7.5 7.5-7.5m-6 15L5.25 12l7.5-7.5"/>
+                    </svg>
+                    <svg x-show="mode !== 'expanded'" class="w-4 h-4 text-primary dark:text-sky-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 4.5l7.5 7.5-7.5 7.5m6-15l7.5 7.5-7.5 7.5"/>
+                    </svg>
+                </button>
 
                 <!-- Mobile Close Button -->
                 <button type="button"
-                        @click="$store.sidebar.closeMobile()" 
-                        class="lg:hidden p-1.5 rounded-xl text-content-secondary hover:text-content-primary dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        @click="$store.sidebar.closeMobile()"
+                        aria-label="Close navigation"
+                        class="lg:hidden p-1.5 rounded-lg text-content-secondary hover:text-content-primary dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
-
         </div>
 
-        <!-- ============================================================================== -->
-        <!-- USER BALANCE & QUICK ACTION CTA CAPSULE                                        -->
-        <!-- ============================================================================== -->
+        <!-- ================================================================== -->
+        <!-- COMPACT USER BALANCE CAPSULE & SINGLE DEPOSIT CTA                  -->
+        <!-- ================================================================== -->
         <% if (user) { %>
-            <div class="px-3 pt-3 pb-2 border-b border-black/[0.04] dark:border-white/[0.06]">
-                <!-- Expanded User Telemetry Card -->
-                <div x-show="isExpanded" x-transition.opacity.duration.200ms class="p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] space-y-2.5">
-                    <div class="flex items-center justify-between">
+            <div class="px-3 pt-3 pb-2.5 border-b border-black/[0.05] dark:border-white/[0.06] shrink-0">
+                <!-- Expanded User Capsule -->
+                <div x-show="isVisualExpanded" class="p-3 rounded-2xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.08] space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center space-x-2.5 min-w-0">
-                            <div class="relative">
+                            <div class="relative shrink-0">
                                 <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary dark:text-sky-300 flex items-center justify-center font-bold text-xs border border-primary/20">
                                     <%= user.name.charAt(0).toUpperCase() %>
                                 </div>
                                 <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-gain border-2 border-white dark:border-[#111215]"></span>
                             </div>
                             <div class="min-w-0">
-                                <div class="text-xs font-bold text-content-primary dark:text-white truncate"><%= user.name %></div>
-                                <div class="text-[10px] text-content-secondary dark:text-neutral-400 font-mono">#MCE-<%= 10000 + user.id %></div>
+                                <div class="text-xs font-semibold text-content-primary dark:text-white truncate"><%= user.name %></div>
+                                <div class="text-[10px] text-content-tertiary dark:text-neutral-400 font-mono">#MCE-<%= 10000 + user.id %></div>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase <%= user.kyc_status === 'verified' ? 'bg-gain/15 text-gain border border-gain/20' : 'bg-primary/10 text-primary border border-primary/20' %>">
-                            <%= user.kyc_status === 'verified' ? '✓ Verified' : 'Standard' %>
+                        <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-semibold uppercase shrink-0 <%= user.kyc_status === 'verified' ? 'bg-gain/15 text-gain border border-gain/20' : (user.kyc_status === 'pending' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20' : 'bg-black/[0.04] dark:bg-white/[0.08] text-content-secondary dark:text-neutral-300 border border-black/[0.06] dark:border-white/[0.08]') %>">
+                            <%= user.kyc_status === 'verified' ? 'Verified' : (user.kyc_status === 'pending' ? 'Pending' : 'Standard') %>
                         </span>
                     </div>
 
-                    <!-- Available Cash Balance -->
-                    <div class="flex items-center justify-between pt-1 border-t border-black/[0.04] dark:border-white/[0.06] text-xs font-mono">
-                        <span class="text-[11px] text-content-secondary dark:text-neutral-400">Brokerage Cash</span>
-                        <span class="font-bold text-content-primary dark:text-white text-xs">$<%= Number(user.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span>
-                    </div>
-                    <div class="flex items-center justify-between pt-1 border-t border-black/[0.04] dark:border-white/[0.06] text-xs font-mono">
-                        <a href="/dashboard#retirement" @click="handleItemClick('/dashboard#retirement')" class="text-[10px] text-amber-500 font-semibold hover:underline flex items-center space-x-1">
-                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                            <span>Retirement IRA</span>
-                        </a>
-                        <span class="font-bold text-amber-500 text-xs">$<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00' %></span>
+                    <div class="space-y-1 pt-2 border-t border-black/[0.05] dark:border-white/[0.06] text-[11px]">
+                        <div class="flex items-center justify-between">
+                            <span class="text-content-secondary dark:text-neutral-400">Brokerage Cash</span>
+                            <span class="font-mono font-semibold text-content-primary dark:text-white tabular-nums">$<%= Number(user.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <a href="/dashboard#retirement" @click="handleItemClick('/dashboard#retirement', $event)" class="text-amber-600 dark:text-amber-400 font-medium hover:underline">Retirement IRA</a>
+                            <span class="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">$<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00' %></span>
+                        </div>
                     </div>
 
-                    <!-- Prominent Deposit CTA -->
-                    <a href="/deposit" @click="handleItemClick('/deposit')" 
-                       class="w-full py-2 px-3 rounded-xl bg-gain hover:bg-emerald-600 text-white font-bold text-xs text-center shadow-md shadow-gain/20 transition flex items-center justify-center space-x-1.5 active:scale-[0.98]">
-                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span>
+                    <a href="/deposit" @click="handleItemClick('/deposit', $event)"
+                       class="w-full py-2 px-3 rounded-xl bg-gain hover:bg-emerald-600 text-white font-semibold text-xs text-center shadow-sm shadow-gain/20 transition flex items-center justify-center space-x-1.5 active:scale-[0.98]">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/>
+                        </svg>
                         <span>Deposit Funds</span>
                     </a>
                 </div>
 
-                <!-- Retracted User Icon & Quick Deposit Button -->
-                <div x-show="isRetracted" x-transition.opacity.duration.200ms class="flex flex-col items-center space-y-2 py-1">
-                    <div class="relative group cursor-pointer" title="<%= user.name %> ($<%= Number(user.balance).toLocaleString() %>)">
+                <!-- Retracted Avatar & Quick Deposit Icon -->
+                <div x-show="isVisualRetracted" class="flex flex-col items-center space-y-2 py-0.5">
+                    <div class="relative" title="<%= user.name %> — $<%= Number(user.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %>">
                         <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary dark:text-sky-300 flex items-center justify-center font-bold text-xs border border-primary/20">
                             <%= user.name.charAt(0).toUpperCase() %>
                         </div>
                         <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-gain border-2 border-white dark:border-[#111215]"></span>
-
-                        <!-- Tooltip Popover -->
-                        <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 whitespace-nowrap z-[120] border border-white/10">
-                            <div><%= user.name %></div>
-                            <div class="text-[10px] font-mono text-gain font-bold">$<%= Number(user.balance).toLocaleString(undefined, {minimumFractionDigits: 2}) %> (Brokerage)</div>
-                            <div class="text-[9px] font-mono text-amber-400 font-bold">$<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.balance).toLocaleString(undefined, {minimumFractionDigits: 2}) : '0.00' %> (Retirement IRA)</div>
-                        </div>
                     </div>
 
-                    <!-- Mini Quick Deposit Button -->
-                    <a href="/deposit" @click="handleItemClick('/deposit')"
-                       class="relative group w-8 h-8 rounded-xl bg-gain/15 hover:bg-gain text-gain hover:text-white flex items-center justify-center transition border border-gain/25 shadow-xs"
-                       title="Deposit Capital">
-                        <span class="text-sm font-bold leading-none">+</span>
-                        <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-2.5 py-1 bg-[#18181b] dark:bg-white text-white dark:text-black text-[11px] font-bold rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                            Deposit Funds
-                        </div>
+                    <a href="/deposit"
+                       @click="handleItemClick('/deposit', $event)"
+                       aria-label="Deposit Funds"
+                       title="Deposit Funds"
+                       class="w-9 h-9 rounded-xl bg-gain/15 hover:bg-gain text-gain hover:text-white flex items-center justify-center transition border border-gain/25">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+                        </svg>
                     </a>
                 </div>
             </div>
         <% } %>
 
-        <!-- ============================================================================== -->
-        <!-- QUICK SEARCH BAR (EXPANDED) OR SEARCH ICON (RETRACTED)                         -->
-        <!-- ============================================================================== -->
-        <div class="px-3 pt-2 pb-1">
-            <!-- Expanded Search Input -->
-            <div x-show="isExpanded" x-transition.opacity.duration.200ms class="relative">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-content-tertiary">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                </div>
-                <input type="text"
-                       id="sidebar-search-input"
-                       x-model="$store.sidebar.searchQuery"
-                       placeholder="Quick jump... (Ctrl+K)"
-                       class="w-full pl-8 pr-7 py-1.5 bg-surface-base dark:bg-black/30 border border-black/[0.08] dark:border-white/[0.08] rounded-xl text-xs text-content-primary dark:text-white placeholder-content-tertiary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition" />
-                <button x-show="$store.sidebar.searchQuery" 
-                        @click="$store.sidebar.searchQuery = ''" 
-                        class="absolute inset-y-0 right-0 pr-2 flex items-center text-content-tertiary hover:text-content-primary text-xs">
-                    ✕
-                </button>
-            </div>
+        <!-- ================================================================== -->
+        <!-- UNIFIED COMMAND PALETTE TRIGGER (⌘K)                               -->
+        <!-- ================================================================== -->
+        <div class="px-3 pt-2.5 pb-1 shrink-0">
+            <button x-show="isVisualExpanded"
+                    type="button"
+                    @click="openPalette()"
+                    aria-label="Search markets and pages"
+                    class="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-black/[0.07] dark:border-white/[0.08] text-xs text-content-secondary dark:text-neutral-400 transition cursor-pointer">
+                <span class="flex items-center space-x-2 min-w-0">
+                    <svg class="w-3.5 h-3.5 shrink-0 text-content-tertiary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+                    </svg>
+                    <span class="truncate text-[11px]">Search markets &amp; pages…</span>
+                </span>
+                <kbd class="px-1.5 py-0.5 rounded bg-white/80 dark:bg-black/40 border border-black/[0.08] dark:border-white/[0.1] text-[10px] font-mono text-content-tertiary shrink-0">⌘K</kbd>
+            </button>
 
-            <!-- Retracted Search Button -->
-            <div x-show="isRetracted" x-transition.opacity.duration.200ms class="flex justify-center">
-                <button type="button" 
-                        @click="$store.sidebar.expand(); setTimeout(() => document.getElementById('sidebar-search-input')?.focus(), 100)"
-                        class="relative group w-9 h-9 rounded-xl text-content-secondary hover:text-content-primary dark:text-neutral-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition"
-                        title="Search (Ctrl+K)">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-2.5 py-1 bg-[#18181b] dark:bg-white text-white dark:text-black text-[11px] font-bold rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Search (Ctrl+K)
-                    </div>
+            <div x-show="isVisualRetracted" class="flex justify-center">
+                <button type="button"
+                        @click="openPalette()"
+                        aria-label="Search markets and actions (⌘K)"
+                        title="Search (⌘K)"
+                        class="w-9 h-9 rounded-xl text-content-secondary hover:text-content-primary dark:text-neutral-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+                    </svg>
                 </button>
             </div>
         </div>
 
-        <!-- ============================================================================== -->
-        <!-- CATEGORIZED FEATURE MATRIX (SCROLLABLE & EFFORTLESS FOR CLIENTS)               -->
-        <!-- ============================================================================== -->
-        <div class="flex-1 overflow-y-auto px-2 sm:px-2.5 py-2 space-y-4 divide-y divide-black/[0.04] dark:divide-white/[0.06]">
+        <!-- ================================================================== -->
+        <!-- STREAMLINED 4-GROUP MONOCHROME NAVIGATION RAIL                     -->
+        <!-- ================================================================== -->
+        <nav aria-label="Primary sidebar navigation" class="flex-1 overflow-y-auto px-2.5 py-2 space-y-4">
 
-            <!-- 1. PORTFOLIO & CORE OVERVIEW -->
-            <div x-show="categoryMatches([
-                {title: 'Portfolio Dashboard', tags: 'portfolio balance equity analytics'},
-                {title: 'Spot Holdings', tags: 'crypto stocks shares balances'},
-                {title: 'Account Statement', tags: 'statement audit receipts records history'}
-            ])" class="space-y-1 pt-1 first:pt-0">
-                <!-- Section Header (Expanded Only) -->
-                <div x-show="isExpanded" class="px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-content-tertiary dark:text-neutral-500 flex items-center justify-between">
-                    <span>Overview & Core</span>
-                    <span class="text-[9px] px-1 rounded bg-black/5 dark:bg-white/5">01</span>
+            <!-- WORKSPACE -->
+            <div class="space-y-0.5">
+                <div x-show="isVisualExpanded" class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-content-tertiary dark:text-neutral-500">
+                    Workspace
                 </div>
+                <div x-show="isVisualRetracted" class="h-px mx-2 mb-1.5 bg-black/[0.06] dark:bg-white/[0.08]"></div>
 
-                <!-- Dashboard -->
-                <div class="relative group" x-show="matches('Portfolio Dashboard', 'portfolio balance equity analytics')">
-                    <a href="/dashboard" @click="handleItemClick('/dashboard', $event)"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/dashboard' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/dashboard' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Portfolio Overview</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-gain bg-gain/10 px-1.5 py-0.5 rounded ml-1">LIVE</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Portfolio Overview <span class="text-gain text-[9px] ml-1">LIVE</span>
-                    </div>
-                </div>
+                <!-- 1. Portfolio -->
+                <a href="/dashboard"
+                   @click="handleItemClick('/dashboard', $event)"
+                   title="Portfolio"
+                   <%= isPortfolioActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isPortfolioActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isPortfolioActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isPortfolioActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Portfolio</span>
+                </a>
 
-                <!-- Spot Holdings -->
-                <div class="relative group" x-show="matches('Spot Holdings', 'crypto stocks shares balances')">
-                    <a href="/dashboard#holdings" @click="handleItemClick('/dashboard#holdings', $event)"
-                       :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
-                       class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Spot Holdings</span>
-                        <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Spot Holdings
-                    </div>
-                </div>
+                <!-- 2. WebTrader -->
+                <a href="/webtrade"
+                   @click="handleItemClick('/webtrade', $event)"
+                   title="WebTrader"
+                   <%= isWebtradeActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isWebtradeActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isWebtradeActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isWebtradeActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">WebTrader</span>
+                </a>
 
-                <!-- Account Statement -->
-                <div class="relative group" x-show="matches('Account Statement', 'statement audit receipts records history')">
-                    <a href="/transactions" @click="handleItemClick('/transactions')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/transactions' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/transactions' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Account Statement</span>
-                        <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Account Statement
-                    </div>
-                </div>
+                <!-- 3. Markets -->
+                <a href="/markets"
+                   @click="handleItemClick('/markets', $event)"
+                   title="Markets"
+                   <%= isMarketsActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isMarketsActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isMarketsActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isMarketsActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Markets</span>
+                </a>
+
+                <!-- 4. Copy Trading -->
+                <a href="/copy-trading-app"
+                   @click="handleItemClick('/copy-trading-app', $event)"
+                   title="Copy Trading"
+                   <%= isCopyActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isCopyActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isCopyActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isCopyActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Copy Trading</span>
+                </a>
             </div>
 
-            <!-- 2. TRADING DESKS -->
-            <div x-show="categoryMatches([
-                {title: 'WebTrader Pro Terminal', tags: 'trading charts execution stp matching'},
-                {title: 'Spot Fractional Desk', tags: 'buy sell equities crypto fractional'},
-                {title: 'CFD Margin (100x)', tags: 'leverage margin cfd forex indices short'},
-                {title: 'Instant Cross Swap', tags: 'swap cross conversion usdt btc eth exchange'},
-                {title: 'Trade History', tags: 'trade history closed orders pnl download csv statement export'},
-                {title: 'Trade History', tags: 'trade history closed orders pnl download csv statement export'}
-            ])" class="space-y-1 pt-2">
-                <div x-show="isExpanded" class="px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-content-tertiary dark:text-neutral-500 flex items-center justify-between">
-                    <span>Trading Desks</span>
-                    <span class="text-[9px] px-1 rounded bg-black/5 dark:bg-white/5">02</span>
+            <!-- CAPITAL -->
+            <div class="space-y-0.5">
+                <div x-show="isVisualExpanded" class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-content-tertiary dark:text-neutral-500">
+                    Capital
                 </div>
+                <div x-show="isVisualRetracted" class="h-px mx-2 mb-1.5 bg-black/[0.06] dark:bg-white/[0.08]"></div>
 
-                <!-- WebTrader Terminal -->
-                <div class="relative group" x-show="matches('WebTrader Pro Terminal', 'trading charts execution stp matching')">
-                    <a href="/webtrade/app" @click="handleItemClick('/webtrade/app')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath.includes('/webtrade') %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= !currentPath.includes('/webtrade') %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path stroke-linecap="round" d="M8 21h8m-4-4v4"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">WebTrader Terminal</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-sky-500 bg-sky-500/10 px-1.5 py-0.5 rounded ml-1">STP</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        WebTrader Pro <span class="text-sky-400 text-[9px] ml-1">STP</span>
-                    </div>
-                </div>
+                <!-- 5. Crypto Vault -->
+                <a href="/wallet"
+                   @click="handleItemClick('/wallet', $event)"
+                   title="Crypto Vault"
+                   <%= isWalletActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isWalletActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isWalletActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isWalletActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Crypto Vault</span>
+                </a>
 
-                <!-- Spot Fractional Desk -->
-                <div class="relative group" x-show="matches('Spot Fractional Desk', 'buy sell equities crypto fractional')">
-                    <a href="/dashboard#spot" @click="handleItemClick('/dashboard#spot', $event)"
-                       :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
-                       class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Spot Fractional Desk</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono text-content-tertiary ml-1">0% COMM</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Spot Fractional Trading
-                    </div>
-                </div>
+                <!-- 6. Withdraw -->
+                <a href="/withdraw"
+                   @click="handleItemClick('/withdraw', $event)"
+                   title="Withdraw"
+                   <%= isWithdrawActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isWithdrawActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isWithdrawActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isWithdrawActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Withdraw</span>
+                </a>
 
-                <!-- CFD Margin (100x) -->
-                <div class="relative group" x-show="matches('CFD Margin (100x)', 'leverage margin cfd forex indices short')">
-                    <a href="/dashboard#cfd" @click="handleItemClick('/dashboard#cfd', $event)"
-                       :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
-                       class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">CFD Margin Trading</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.5 rounded ml-1">100x</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        CFD Margin <span class="text-rose-400 text-[9px] ml-1">100x</span>
-                    </div>
-                </div>
+                <!-- 7. Trade History -->
+                <a href="/trade-history"
+                   @click="handleItemClick('/trade-history', $event)"
+                   title="Trade History"
+                   <%= isTradeHistoryActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isTradeHistoryActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isTradeHistoryActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isTradeHistoryActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Trade History</span>
+                </a>
 
-                <!-- Instant Token Swap -->
-                <div class="relative group" x-show="matches('Instant Cross Swap', 'swap cross conversion usdt btc eth exchange')">
-                    <a href="/dashboard#swap" @click="handleItemClick('/dashboard#swap', $event)"
-                       :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
-                       class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-teal-500/10 text-teal-500 flex items-center justify-center text-sm flex-shrink-0">⇄</span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Instant Token Swap</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono text-content-tertiary ml-1">0% SLIP</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Instant Token Swap
-                    </div>
-                </div>
-
-                <!-- Trade History & Export -->
-                <div class="relative group" x-show="matches('Trade History', 'trade history closed orders pnl download csv statement export')">
-                    <a href="/trade-history" @click="handleItemClick('/trade-history')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath.startsWith('/trade-history') || currentPath.startsWith('/trades/history') %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= !(currentPath.startsWith('/trade-history') || currentPath.startsWith('/trades/history')) %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Trade History</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">CSV</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Trade History <span class="text-amber-400 text-[9px] ml-1">CSV</span>
-                    </div>
-                </div>
+                <!-- 8. Statements -->
+                <a href="/transactions"
+                   @click="handleItemClick('/transactions', $event)"
+                   title="Statements"
+                   <%= isTransactionsActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isTransactionsActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isTransactionsActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isTransactionsActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Statements</span>
+                </a>
             </div>
 
-            <!-- 3. WEALTH & INVESTMENT -->
-            <div x-show="categoryMatches([
-                {title: 'Copy Trading Alpha', tags: 'copy trading pamm masters mirror strategies'},
-                {title: 'Thematic ETF Baskets', tags: 'baskets etf index ai tech energy thematic'},
-                {title: 'Retirement IRA 401(k)', tags: 'ira 401k roth drip tax-free compounding'},
-                {title: 'Dividend Income Flow', tags: 'dividends cashflow yield bluechips quarterly'},
-                {title: 'Investment Plans', tags: 'plans fixed income yield capital vip tiers'}
-            ])" class="space-y-1 pt-2">
-                <div x-show="isExpanded" class="px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-content-tertiary dark:text-neutral-500 flex items-center justify-between">
-                    <span>Wealth & Investing</span>
-                    <span class="text-[9px] px-1 rounded bg-black/5 dark:bg-white/5">03</span>
+            <!-- WEALTH -->
+            <div class="space-y-0.5">
+                <div x-show="isVisualExpanded" class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-content-tertiary dark:text-neutral-500">
+                    Wealth
                 </div>
+                <div x-show="isVisualRetracted" class="h-px mx-2 mb-1.5 bg-black/[0.06] dark:bg-white/[0.08]"></div>
 
-                <!-- Copy Trading -->
-                <div class="relative group" x-show="matches('Copy Trading Alpha', 'copy trading pamm masters mirror strategies')">
-                    <a href="/copy-trading" @click="handleItemClick('/copy-trading')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath.includes('/copy-trading') %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= !currentPath.includes('/copy-trading') %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Copy Master Trading</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-violet-500 bg-violet-500/10 px-1.5 py-0.5 rounded ml-1">ALPHA</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Copy Trading <span class="text-violet-400 text-[9px] ml-1">ALPHA</span>
-                    </div>
-                </div>
+                <!-- 9. Dividends -->
+                <a href="/dividends"
+                   @click="handleItemClick('/dividends', $event)"
+                   title="Dividends"
+                   <%= isDividendsActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isDividendsActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isDividendsActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isDividendsActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Dividends</span>
+                </a>
 
-                <!-- Thematic ETF Baskets -->
-                <div class="relative group" x-show="matches('Thematic ETF Baskets', 'baskets etf index ai tech energy thematic')">
-                    <a href="/dashboard#baskets" @click="handleItemClick('/dashboard#baskets', $event)"
-                       :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
-                       class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-cyan-500/10 text-cyan-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Thematic ETF Baskets</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono text-cyan-500 bg-cyan-500/10 px-1.5 py-0.5 rounded ml-1">AI/SEMI</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Thematic ETF Baskets
-                    </div>
-                </div>
+                <!-- 10. AI Analytics -->
+                <a href="/analytics"
+                   @click="handleItemClick('/analytics', $event)"
+                   title="AI Analytics"
+                   <%= isAnalyticsActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isAnalyticsActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isAnalyticsActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isAnalyticsActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">AI Analytics</span>
+                </a>
 
-                <!-- Retirement IRA -->
-                <div class="relative group" x-show="matches('Retirement IRA 401(k)', 'ira 401k roth drip tax-free compounding')">
-                    <a href="/retirement" @click="handleItemClick('/retirement')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/retirement' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/retirement' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Retirement IRA (Roth)</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">TAX-FREE</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Retirement IRA <span class="text-amber-400 text-[9px] ml-1">TAX-FREE</span>
-                    </div>
-                </div>
+                <!-- 11. Retirement IRA -->
+                <a href="/dashboard#retirement"
+                   @click="handleItemClick('/dashboard#retirement', $event)"
+                   title="Retirement IRA"
+                   <%= isRetirementActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isRetirementActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isRetirementActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isRetirementActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Retirement IRA</span>
+                </a>
 
-                <!-- Dividend Income -->
-                <div class="relative group" x-show="matches('Dividend Income Flow', 'dividends cashflow yield bluechips quarterly')">
-                    <a href="/dividends" @click="handleItemClick('/dividends', $event)"
-                       :class="{'justify-center px-0': isRetracted, 'px-2.5': isExpanded}"
-                       class="flex items-center py-2 rounded-xl text-xs text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm flex-shrink-0">💰</span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Dividend Yield Flow</span>
-                        <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Dividend Yield Flow
-                    </div>
-                </div>
+                <!-- 12. Referrals -->
+                <a href="/referrals"
+                   @click="handleItemClick('/referrals', $event)"
+                   title="Referrals"
+                   <%= isReferralsActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isReferralsActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isReferralsActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isReferralsActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Referrals</span>
+                </a>
             </div>
 
-            <!-- 4. BANKING & TRANSFERS -->
-            <div x-show="categoryMatches([
-                {title: 'Crypto Wallet & Vault', tags: 'crypto wallet btc eth usdt sol vault web3 address'},
-                {title: 'Deposit Funds', tags: 'deposit crypto btc eth usdt wire funding'},
-                {title: 'Withdraw Funds', tags: 'withdraw payout cash transfer settlement'}
-            ])" class="space-y-1 pt-2">
-                <div x-show="isExpanded" class="px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-content-tertiary dark:text-neutral-500 flex items-center justify-between">
-                    <span>Banking & Funds</span>
-                    <span class="text-[9px] px-1 rounded bg-black/5 dark:bg-white/5">04</span>
+            <!-- ACCOUNT -->
+            <div class="space-y-0.5">
+                <div x-show="isVisualExpanded" class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-content-tertiary dark:text-neutral-500">
+                    Account
                 </div>
+                <div x-show="isVisualRetracted" class="h-px mx-2 mb-1.5 bg-black/[0.06] dark:bg-white/[0.08]"></div>
 
-                <!-- Crypto Wallet & Vault -->
-                <div class="relative group" x-show="matches('Crypto Wallet & Vault', 'crypto wallet btc eth usdt sol vault web3 address')">
-                    <a href="/wallet" @click="handleItemClick('/wallet')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/20': <%= currentPath === '/wallet' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/wallet' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center text-sm font-bold flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm13 5h3"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 font-semibold truncate">Crypto Vault &amp; Wallet</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded ml-1">WEB3</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Crypto Wallet <span class="text-amber-400 text-[9px] ml-1">WEB3</span>
-                    </div>
-                </div>
-
-                <!-- Deposit -->
-                <div class="relative group" x-show="matches('Deposit Funds', 'deposit crypto btc eth usdt wire funding')">
-                    <a href="/deposit" @click="handleItemClick('/deposit')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-gain/15 text-gain font-bold border border-gain/20': <%= currentPath === '/deposit' %>,
-                           'text-gain hover:bg-gain/10': <%= currentPath !== '/deposit' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-gain/15 text-gain flex items-center justify-center text-sm font-bold flex-shrink-0">+</span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 font-bold truncate">Deposit Capital</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-gain bg-gain/10 px-1.5 py-0.5 rounded ml-1">0% FEE</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Deposit Funds <span class="text-gain text-[9px] ml-1">0% FEE</span>
-                    </div>
-                </div>
-
-                <!-- Withdraw -->
-                <div class="relative group" x-show="matches('Withdraw Funds', 'withdraw payout cash transfer settlement')">
-                    <a href="/withdraw" @click="handleItemClick('/withdraw')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/withdraw' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/withdraw' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center text-sm font-bold flex-shrink-0">-</span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Withdraw Funds</span>
-                        <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Withdraw Funds
-                    </div>
-                </div>
-            </div>
-
-            <!-- 5. MARKETS & RESEARCH -->
-            <div x-show="categoryMatches([
-                {title: 'Live Markets Overview', tags: 'markets prices equities crypto forex commodities rates'},
-                {title: 'Market Screener & Analytics', tags: 'analytics screener heatmaps technicals volatility'},
-                {title: 'Economic Calendar', tags: 'calendar cpi rates fed central bank macro news'}
-            ])" class="space-y-1 pt-2">
-                <div x-show="isExpanded" class="px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-content-tertiary dark:text-neutral-500 flex items-center justify-between">
-                    <span>Markets & Research</span>
-                    <span class="text-[9px] px-1 rounded bg-black/5 dark:bg-white/5">05</span>
-                </div>
-
-                <!-- Markets -->
-                <div class="relative group" x-show="matches('Live Markets Overview', 'markets prices equities crypto forex commodities rates')">
-                    <a href="/markets" @click="handleItemClick('/markets')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/markets' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/markets' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Live Markets</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono text-primary ml-1">QUOTES</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Live Markets
-                    </div>
-                </div>
-
-                <!-- Market Screener -->
-                <div class="relative group" x-show="matches('Market Screener & Analytics', 'analytics screener heatmaps technicals volatility')">
-                    <a href="/analytics" @click="handleItemClick('/analytics')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/analytics' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/analytics' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Market Screener</span>
-                        <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Market Screener & Analytics
-                    </div>
-                </div>
-            </div>
-
-            <!-- 6. ACCOUNT & SECURITY -->
-            <div x-show="categoryMatches([
-                {title: 'Profile & KYC Tier', tags: 'settings verification kyc identity tier limit'},
-                {title: 'Security & 2FA Vault', tags: 'security 2fa two-factor authentication password'},
-                {title: 'Affiliate Program', tags: 'referrals affiliate introducing broker commission 5%'}
-            ])" class="space-y-1 pt-2">
-                <div x-show="isExpanded" class="px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider text-content-tertiary dark:text-neutral-500 flex items-center justify-between">
-                    <span>Account & Security</span>
-                    <span class="text-[9px] px-1 rounded bg-black/5 dark:bg-white/5">06</span>
-                </div>
-
-                <!-- Profile & KYC -->
-                <div class="relative group" x-show="matches('Profile & KYC Tier', 'settings verification kyc identity tier limit')">
-                    <a href="/settings" @click="handleItemClick('/settings')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/settings' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/settings' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Identity & KYC Tier</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-emerald-500 ml-1">TIER-1</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Identity & KYC Tier
-                    </div>
-                </div>
-
-                <!-- Security & 2FA -->
-                <div class="relative group" x-show="matches('Security & 2FA Vault', 'security 2fa two-factor authentication password')">
-                    <a href="/security" @click="handleItemClick('/security')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/security' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/security' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center text-sm flex-shrink-0"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4"/></svg></span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Security & 2FA Vault</span>
-                        <span x-show="isExpanded" class="text-xs text-content-tertiary">&rarr;</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Security & 2FA Vault
-                    </div>
-                </div>
-
-                <!-- Referrals -->
-                <div class="relative group" x-show="matches('Affiliate Program', 'referrals affiliate introducing broker commission 5%')">
-                    <a href="/referrals" @click="handleItemClick('/referrals')"
-                       :class="{
-                           'justify-center px-0': isRetracted,
-                           'px-2.5': isExpanded,
-                           'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary-light font-bold': <%= currentPath === '/referrals' %>,
-                           'text-content-primary dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/5': <%= currentPath !== '/referrals' %>
-                       }"
-                       class="flex items-center py-2 rounded-xl text-xs transition">
-                        <span class="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center text-sm flex-shrink-0">🤝</span>
-                        <span x-show="isExpanded" class="ml-2.5 flex-1 truncate">Affiliate Program</span>
-                        <span x-show="isExpanded" class="text-[8px] font-mono font-bold text-purple-500 bg-purple-500/10 px-1.5 py-0.5 rounded ml-1">5%</span>
-                    </a>
-                    <div x-show="isRetracted" class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 bg-[#18181b] dark:bg-white text-white dark:text-black text-xs font-semibold rounded-xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Affiliate 5% Program
-                    </div>
-                </div>
-
-            </div>
-
-            <!-- Empty Search State -->
-            <div x-show="q && !categoryMatches([
-                {title: 'Portfolio Dashboard', tags: 'portfolio balance equity analytics'},
-                {title: 'Spot Holdings', tags: 'crypto stocks shares balances'},
-                {title: 'Account Statement', tags: 'statement audit receipts records history'},
-                {title: 'WebTrader Pro Terminal', tags: 'trading charts execution stp matching'},
-                {title: 'Spot Fractional Desk', tags: 'buy sell equities crypto fractional'},
-                {title: 'CFD Margin (100x)', tags: 'leverage margin cfd forex indices short'},
-                {title: 'Instant Cross Swap', tags: 'swap cross conversion usdt btc eth exchange'},
-                {title: 'Copy Trading Alpha', tags: 'copy trading pamm masters mirror strategies'},
-                {title: 'Thematic ETF Baskets', tags: 'baskets etf index ai tech energy thematic'},
-                {title: 'Retirement IRA 401(k)', tags: 'ira 401k roth drip tax-free compounding'},
-                {title: 'Dividend Income Flow', tags: 'dividends cashflow yield bluechips quarterly'},
-                {title: 'Deposit Funds', tags: 'deposit crypto btc eth usdt wire funding'},
-                {title: 'Withdraw Funds', tags: 'withdraw payout cash transfer settlement'},
-                {title: 'Live Markets Overview', tags: 'markets prices equities crypto forex commodities rates'},
-                {title: 'Market Screener & Analytics', tags: 'analytics screener heatmaps technicals volatility'},
-                {title: 'Profile & KYC Tier', tags: 'settings verification kyc identity tier limit'},
-                {title: 'Security & 2FA Vault', tags: 'security 2fa two-factor authentication password'},
-                {title: 'Affiliate Program', tags: 'referrals affiliate introducing broker commission 5%'}
-            ])" class="py-6 text-center space-y-1.5 px-2">
-                <div class="text-xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></div>
-                <p class="text-xs font-semibold text-content-primary dark:text-white">No results for "<span x-text="q"></span>"</p>
-                <button @click="$store.sidebar.searchQuery = ''" class="text-xs text-primary font-bold hover:underline">Clear filter</button>
-            </div>
-
-        </div>
-
-        <!-- ============================================================================== -->
-        <!-- RETRACTABLE FOOTER: CONTROLS, THEME & STATUS                                   -->
-        <!-- ============================================================================== -->
-        <div class="p-3 border-t border-black/[0.06] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.02] space-y-2">
-            
-            <!-- Expanded Footer Controls -->
-            <div x-show="isExpanded" x-transition.opacity.duration.200ms class="space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                    <!-- Theme Toggle -->
-                    <div x-data="{
-                        isDark: localStorage.getItem('theme') === 'dark',
-                        toggle() {
-                            this.isDark = !this.isDark;
-                            if (this.isDark) {
-                                document.documentElement.classList.add('dark');
-                                localStorage.setItem('theme', 'dark');
-                            } else {
-                                document.documentElement.classList.remove('dark');
-                                localStorage.setItem('theme', 'light');
-                            }
-                        }
-                    }">
-                        <button @click="toggle()" 
-                                class="px-2.5 py-1 rounded-xl border border-black/10 dark:border-white/10 text-[11px] font-medium text-content-secondary hover:text-content-primary dark:text-neutral-300 dark:hover:text-white flex items-center space-x-1.5 transition">
-                            <span x-show="!isDark">🌙 Dark</span>
-                            <span x-show="isDark" class="text-amber-400">☀️ Light</span>
-                        </button>
-                    </div>
-
-                    <!-- Retract Button Shortcut -->
-                    
-
-                    <!-- Latency -->
-                    <div class="flex items-center space-x-1 font-mono text-[10px] text-gain">
-                        <span class="w-1.5 h-1.5 rounded-full bg-gain"></span>
-                        <span>8.4ms</span>
-                    </div>
-                </div>
-
-                <% if (user) { %>
-                    <div class="flex items-center justify-end pt-1 border-t border-black/[0.04] dark:border-white/[0.06] text-[11px]">
-                        <a href="/logout" class="text-rose-500 hover:text-rose-600 dark:text-rose-400 font-semibold transition flex items-center space-x-1">
-                            <span>Sign Out</span>
-                            <span>&rarr;</span>
-                        </a>
-                    </div>
-                <% } %>
-            </div>
-
-            <!-- Retracted Footer Controls (Icon Only) -->
-            <div x-show="isRetracted" x-transition.opacity.duration.200ms class="flex flex-col items-center space-y-1.5">
-                <!-- Theme Toggle Icon -->
-                <div x-data="{
-                    isDark: localStorage.getItem('theme') === 'dark',
-                    toggle() {
-                        this.isDark = !this.isDark;
-                        if (this.isDark) {
-                            document.documentElement.classList.add('dark');
-                            localStorage.setItem('theme', 'dark');
-                        } else {
-                            document.documentElement.classList.remove('dark');
-                            localStorage.setItem('theme', 'light');
-                        }
-                    }
-                }" class="relative group">
-                    <button @click="toggle()" 
-                            class="w-9 h-9 rounded-xl text-content-secondary hover:text-content-primary dark:text-neutral-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition"
-                            title="Toggle Theme">
-                        <span x-show="!isDark" class="text-xs">🌙</span>
-                        <span x-show="isDark" class="text-xs">☀️</span>
-                    </button>
-                    <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-2.5 py-1 bg-[#18181b] dark:bg-white text-white dark:text-black text-[11px] font-bold rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Toggle Dark/Light Mode
-                    </div>
-                </div>
-
-                <!-- Expand Button -->
-                <div class="relative group hidden lg:block">
-                    <button type="button" 
-                            @click="$store.sidebar.expand()" 
-                            class="w-9 h-9 rounded-xl text-content-secondary hover:text-content-primary dark:text-neutral-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition"
-                            title="Expand Sidebar (Ctrl+B)">
-                        <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
+                <!-- 13. Profile & KYC -->
+                <a href="/settings"
+                   @click="handleItemClick('/settings', $event)"
+                   title="Profile &amp; KYC"
+                   <%= isSettingsActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 justify-between'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isSettingsActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isSettingsActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <span class="flex items-center min-w-0" :class="isVisualRetracted ? '' : 'space-x-2.5'">
+                        <svg class="w-4 h-4 shrink-0 transition <%= isSettingsActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"/>
                         </svg>
-                    </button>
-                    <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-2.5 py-1 bg-[#18181b] dark:bg-white text-white dark:text-black text-[11px] font-bold rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                        Expand Sidebar (Ctrl+B)
-                    </div>
-                </div>
+                        <span x-show="isVisualExpanded" class="truncate">Profile &amp; KYC</span>
+                    </span>
+                    <% if (user) { %>
+                        <span x-show="isVisualExpanded" class="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase shrink-0 <%= user.kyc_status === 'verified' ? 'bg-gain/15 text-gain' : (user.kyc_status === 'pending' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-black/[0.05] dark:bg-white/[0.08] text-content-tertiary dark:text-neutral-400') %>">
+                            <%= user.kyc_status === 'verified' ? 'Verified' : (user.kyc_status === 'pending' ? 'Pending' : 'Verify') %>
+                        </span>
+                    <% } %>
+                </a>
+
+                <!-- 14. Security & 2FA -->
+                <a href="/security"
+                   @click="handleItemClick('/security', $event)"
+                   title="Security &amp; 2FA"
+                   <%= isSecurityActive ? 'aria-current="page"' : '' %>
+                   :class="isVisualRetracted ? 'justify-center px-0' : 'px-2.5 space-x-2.5'"
+                   class="relative group flex items-center h-9 rounded-xl text-[13px] transition <%= isSecurityActive ? 'bg-primary/[0.08] dark:bg-primary/15 text-primary dark:text-sky-300 font-semibold' : 'text-content-secondary dark:text-neutral-400 hover:text-content-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] font-medium' %>">
+                    <% if (isSecurityActive) { %>
+                        <span class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-full bg-primary" aria-hidden="true"></span>
+                    <% } %>
+                    <svg class="w-4 h-4 shrink-0 transition <%= isSecurityActive ? 'text-primary dark:text-sky-400' : 'text-content-tertiary dark:text-neutral-400 group-hover:text-primary dark:group-hover:text-sky-400' %>" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/>
+                    </svg>
+                    <span x-show="isVisualExpanded" class="truncate">Security &amp; 2FA</span>
+                </a>
+            </div>
+        </nav>
+
+        <!-- ================================================================== -->
+        <!-- FOOTER: SYNCED THEME TOGGLE, COLLAPSE/PIN & SIGN OUT               -->
+        <!-- ================================================================== -->
+        <div x-data="{
+            isDark: document.documentElement.classList.contains('dark'),
+            _obs: null,
+            init() {
+                this._obs = new MutationObserver(() => {
+                    this.isDark = document.documentElement.classList.contains('dark');
+                });
+                this._obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+            },
+            toggleTheme() {
+                const nextDark = !document.documentElement.classList.contains('dark');
+                document.documentElement.classList.toggle('dark', nextDark);
+                localStorage.setItem('theme', nextDark ? 'dark' : 'light');
+                this.isDark = nextDark;
+            }
+        }" class="px-3 py-2.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-black/[0.015] dark:bg-white/[0.02] shrink-0">
+
+            <!-- Expanded Footer -->
+            <div x-show="isVisualExpanded" class="flex items-center justify-between gap-2">
+                <button type="button"
+                        @click="toggleTheme()"
+                        :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+                        class="flex items-center space-x-2 px-2.5 py-1.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.06] dark:border-white/[0.08] text-xs font-medium text-content-secondary dark:text-neutral-300 transition cursor-pointer">
+                    <svg x-show="!isDark" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/>
+                    </svg>
+                    <svg x-show="isDark" class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/>
+                    </svg>
+                    <span x-text="isDark ? 'Light' : 'Dark'">Dark</span>
+                </button>
 
                 <% if (user) { %>
-                    <!-- Logout Icon -->
-                    <div class="relative group">
-                        <a href="/logout" 
-                           class="w-9 h-9 rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 flex items-center justify-center transition"
-                           title="Sign Out">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-                        </a>
-                        <div class="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-2.5 py-1 bg-[#18181b] dark:bg-white text-white dark:text-black text-[11px] font-bold rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition whitespace-nowrap z-[120]">
-                            Sign Out
-                        </div>
-                    </div>
+                    <a href="/logout"
+                       aria-label="Sign out"
+                       class="px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition flex items-center space-x-1.5">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"/>
+                        </svg>
+                        <span>Sign Out</span>
+                    </a>
                 <% } %>
             </div>
 
+            <!-- Retracted Footer (Icon Only) -->
+            <div x-show="isVisualRetracted" class="flex flex-col items-center space-y-1.5">
+                <button type="button"
+                        @click="toggleTheme()"
+                        :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+                        :title="isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+                        class="w-9 h-9 rounded-xl text-content-secondary hover:text-content-primary dark:text-neutral-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition cursor-pointer">
+                    <svg x-show="!isDark" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/>
+                    </svg>
+                    <svg x-show="isDark" class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/>
+                    </svg>
+                </button>
+
+                <button type="button"
+                        @click="$store.sidebar.expand()"
+                        aria-label="Pin sidebar open"
+                        title="Pin Sidebar Open (⌘B)"
+                        class="hidden lg:flex w-9 h-9 rounded-xl text-content-secondary hover:text-primary dark:text-neutral-400 dark:hover:text-sky-400 hover:bg-black/5 dark:hover:bg-white/10 items-center justify-center transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 4.5l7.5 7.5-7.5 7.5m6-15l7.5 7.5-7.5 7.5"/>
+                    </svg>
+                </button>
+
+                <% if (user) { %>
+                    <a href="/logout"
+                       aria-label="Sign out"
+                       title="Sign Out"
+                       class="w-9 h-9 rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 flex items-center justify-center transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"/>
+                        </svg>
+                    </a>
+                <% } %>
+            </div>
         </div>
 
     </aside>
 
 </div>
-
-
-
