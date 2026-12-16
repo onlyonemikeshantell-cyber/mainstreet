@@ -300,6 +300,16 @@ function webTraderApp() {
             setInterval(() => this.synthesizeClientTick(), 500);
             setInterval(() => this.syncServerState(), 3000);
             this.calculatePnL();
+            this._lastTvDark = document.documentElement.classList.contains('dark');
+            try {
+                new MutationObserver(() => {
+                    const isDark = document.documentElement.classList.contains('dark');
+                    if (isDark !== this._lastTvDark) {
+                        this._lastTvDark = isDark;
+                        this.mountChart();
+                    }
+                }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+            } catch (e) {}
             this.$nextTick(() => {
                 this.selectSymbol(this.activeSymbol, this.activeSpread);
             });
@@ -351,10 +361,11 @@ function webTraderApp() {
             iframe.setAttribute('allowtransparency', 'true');
             iframe.setAttribute('scrolling', 'no');
             
-            // Encode symbol properly for TradingView widgetembed with active timeframe
+            // Encode symbol properly for TradingView widgetembed with active timeframe & synced theme
             const sym = encodeURIComponent(this.activeTvSymbol || 'BITSTAMP:BTCUSD');
             const interval = encodeURIComponent(this.chartInterval || '15');
-            iframe.src = `https://s.tradingview.com/widgetembed/?symbol=${sym}&interval=${interval}&theme=light&style=1&timezone=Etc%2FUTC&locale=en`;
+            const tvTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+            iframe.src = `https://s.tradingview.com/widgetembed/?symbol=${sym}&interval=${interval}&theme=${tvTheme}&style=1&timezone=Etc%2FUTC&locale=en`;
             container.appendChild(iframe);
         },
 
@@ -364,9 +375,6 @@ function webTraderApp() {
             const utcMins = String(now.getUTCMinutes()).padStart(2, '0');
             const utcSecs = String(now.getUTCSeconds()).padStart(2, '0');
             this.utcTime = `${String(utcHours).padStart(2, '0')}:${utcMins}:${utcSecs} UTC`;
-            
-            // Random realistic jitter for live STP ping (18ms - 28ms)
-            this.serverPing = Math.floor(Math.random() * 8) + 20;
         },
 
         // Global Market Session Status (Sydney, Tokyo, London, New York)
@@ -381,12 +389,12 @@ function webTraderApp() {
 
         get activeOverlap() {
             const h = new Date().getUTCHours();
-            if (h >= 13 && h < 17) return '⚡ London / New York Overlap (Peak Volatility)';
-            if (h >= 8 && h < 9) return '⚡ Tokyo / London Overlap (High Liquidity)';
-            if (this.isSessionOpen('newyork')) return '🇺🇸 New York Session Active';
-            if (this.isSessionOpen('london')) return '🇬🇧 London Session Active';
-            if (this.isSessionOpen('tokyo')) return '🇯🇵 Tokyo Session Active';
-            return '🇦🇺 Sydney Session Active';
+            if (h >= 13 && h < 17) return 'London / New York Overlap (Peak Liquidity)';
+            if (h >= 8 && h < 9) return 'Tokyo / London Overlap (High Liquidity)';
+            if (this.isSessionOpen('newyork')) return 'New York Session Active';
+            if (this.isSessionOpen('london')) return 'London Session Active';
+            if (this.isSessionOpen('tokyo')) return 'Tokyo Session Active';
+            return 'Sydney Session Active';
         },
 
         get sessionDayRangePercent() {
@@ -397,9 +405,11 @@ function webTraderApp() {
         },
 
         pollPrices() {
+            const t0 = performance.now();
             fetch('/api/market/prices')
                 .then(res => res.json())
                 .then(data => {
+                    this.serverPing = Math.max(1, Math.round(performance.now() - t0));
                     if (data && data.success && data.prices) {
                         const p = data.prices;
                         // Synchronize every available market rate with sub-second direction & spread

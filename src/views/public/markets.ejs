@@ -2,6 +2,7 @@
 
 <% 
 const insts = (typeof instruments !== 'undefined' && Array.isArray(instruments)) ? instruments : []; 
+const lp = (typeof livePrices !== 'undefined' && livePrices) ? livePrices : {};
 %>
 
 <script>
@@ -12,6 +13,8 @@ function marketsMatrixApp() {
         sortBy: 'symbol',
         sortAsc: true,
         markets: <%- safeJson(insts.map(i => {
+            const cleanSym = String(i.symbol || '').replace('/USDT', '').replace('/USD', '');
+            const liveEntry = lp[i.symbol] || lp[cleanSym] || null;
             let basePrice = 68650.00;
             if (i.symbol.includes('ETH')) basePrice = 3645.00;
             else if (i.symbol.includes('SOL')) basePrice = 156.20;
@@ -173,6 +176,16 @@ function marketsMatrixApp() {
             else if (i.symbol === 'IBIT') basePrice = 44.50;
             else if (i.symbol === 'ETHA') basePrice = 18.63;
 
+            if (liveEntry && liveEntry.price) {
+                basePrice = Number(liveEntry.price);
+            }
+            const realChangeNum = (liveEntry && liveEntry.change24h !== undefined && !isNaN(Number(liveEntry.change24h)))
+                ? Number(liveEntry.change24h)
+                : 1.85;
+            const realChangeStr = (realChangeNum >= 0 ? '+' : '') + realChangeNum.toFixed(2) + '%';
+            const realHigh = (liveEntry && liveEntry.high) ? Number(liveEntry.high) : +(basePrice * 1.025).toFixed(basePrice < 1 ? 4 : 2);
+            const realLow = (liveEntry && liveEntry.low) ? Number(liveEntry.low) : +(basePrice * 0.978).toFixed(basePrice < 1 ? 4 : 2);
+
             let icon = '📊';
             if (i.category === 'crypto') icon = '🪙';
             else if (i.category === 'forex') icon = '💱';
@@ -188,11 +201,11 @@ function marketsMatrixApp() {
                 icon: icon,
                 price: basePrice,
                 spread: i.spread || 0.1,
-                change: '+1.85%',
-                changeNum: 1.85,
-                direction: 'up',
-                high24h: +(basePrice * 1.025).toFixed(basePrice < 1 ? 4 : 2),
-                low24h: +(basePrice * 0.978).toFixed(basePrice < 1 ? 4 : 2)
+                change: realChangeStr,
+                changeNum: realChangeNum,
+                direction: realChangeNum >= 0 ? 'up' : 'down',
+                high24h: realHigh,
+                low24h: realLow
             };
         })) %>,
 
