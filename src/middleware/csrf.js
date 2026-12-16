@@ -2,7 +2,6 @@ const crypto = require('crypto');
 
 const EXEMPT_PREFIXES = [
   '/api/webhooks',
-  '/api/market/sync-live-price',
   '/register/send-otp',
   '/register/verify-otp',
   '/verify-email/resend',

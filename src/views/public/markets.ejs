@@ -183,8 +183,11 @@ function marketsMatrixApp() {
                 ? Number(liveEntry.change24h)
                 : 1.85;
             const realChangeStr = (realChangeNum >= 0 ? '+' : '') + realChangeNum.toFixed(2) + '%';
-            const realHigh = (liveEntry && liveEntry.high) ? Number(liveEntry.high) : +(basePrice * 1.025).toFixed(basePrice < 1 ? 4 : 2);
-            const realLow = (liveEntry && liveEntry.low) ? Number(liveEntry.low) : +(basePrice * 0.978).toFixed(basePrice < 1 ? 4 : 2);
+            const realHigh = (liveEntry && liveEntry.high24h) ? Number(liveEntry.high24h) : basePrice;
+            const realLow = (liveEntry && liveEntry.low24h) ? Number(liveEntry.low24h) : basePrice;
+            const realBid = (liveEntry && liveEntry.bid) ? Number(liveEntry.bid) : basePrice;
+            const realAsk = (liveEntry && liveEntry.ask) ? Number(liveEntry.ask) : basePrice;
+            const realSpread = (liveEntry && liveEntry.spread !== undefined) ? Number(liveEntry.spread) : 0;
 
             let icon = '📊';
             if (i.category === 'crypto') icon = '🪙';
@@ -200,7 +203,9 @@ function marketsMatrixApp() {
                 category: i.category,
                 icon: icon,
                 price: basePrice,
-                spread: i.spread || 0.1,
+                bid: realBid,
+                ask: realAsk,
+                spread: realSpread,
                 change: realChangeStr,
                 changeNum: realChangeNum,
                 direction: realChangeNum >= 0 ? 'up' : 'down',
@@ -211,7 +216,7 @@ function marketsMatrixApp() {
 
         init() {
             this.pollLivePrices();
-            setInterval(() => this.pollLivePrices(), 9000);
+            setInterval(() => this.pollLivePrices(), 3000);
         },
 
         pollLivePrices() {
@@ -225,6 +230,11 @@ function marketsMatrixApp() {
                             if (quote && quote.price) {
                                 const oldPrice = m.price;
                                 m.price = quote.price;
+                                m.bid = quote.bid || quote.price;
+                                m.ask = quote.ask || quote.price;
+                                m.spread = quote.spread !== undefined ? quote.spread : 0;
+                                if (quote.high24h) m.high24h = quote.high24h;
+                                if (quote.low24h) m.low24h = quote.low24h;
                                 m.direction = quote.price >= oldPrice ? 'up' : 'down';
                                 m.changeNum = quote.change24h !== undefined ? quote.change24h : m.changeNum;
                                 m.change = (m.changeNum >= 0 ? '+' : '') + Number(m.changeNum).toFixed(2) + '%';
@@ -243,16 +253,12 @@ function marketsMatrixApp() {
             return '$' + num.toFixed(7);
         },
 
-        calcBid(price, spread) {
-            const numP = Number(price) || 0;
-            const spr = (Number(spread) || 0.1) * 0.0001 * numP;
-            return this.formatPrice(numP - spr);
-        },
-
-        calcAsk(price, spread) {
-            const numP = Number(price) || 0;
-            const spr = (Number(spread) || 0.1) * 0.0001 * numP;
-            return this.formatPrice(numP + spr);
+        formatSpread(s) {
+            const num = Number(s || 0);
+            if (!num || num <= 0) return 'Last';
+            if (num >= 1) return '$' + num.toFixed(2);
+            if (num >= 0.001) return '$' + num.toFixed(4);
+            return '$' + num.toFixed(7);
         },
 
         sort(col) {
@@ -464,13 +470,13 @@ function marketsMatrixApp() {
 
                                 <!-- Bid / Ask -->
                                 <td class="py-4 px-4 text-[11px] text-[#86868b] dark:text-[#a1a1a6] font-mono space-y-0.5">
-                                    <div><span class="text-[9px] text-[#86868b]">B:</span> <strong class="text-[#1d1d1f] dark:text-[#f5f5f7] font-medium" x-text="calcBid(m.price, m.spread)"></strong></div>
-                                    <div><span class="text-[9px] text-[#86868b]">A:</span> <strong class="text-[#1d1d1f] dark:text-[#f5f5f7] font-medium" x-text="calcAsk(m.price, m.spread)"></strong></div>
+                                    <div><span class="text-[9px] text-[#86868b]">B:</span> <strong class="text-[#1d1d1f] dark:text-[#f5f5f7] font-medium" x-text="formatPrice(m.bid || m.price)"></strong></div>
+                                    <div><span class="text-[9px] text-[#86868b]">A:</span> <strong class="text-[#1d1d1f] dark:text-[#f5f5f7] font-medium" x-text="formatPrice(m.ask || m.price)"></strong></div>
                                 </td>
 
                                 <!-- Raw Spread -->
                                 <td class="py-4 px-4 font-mono">
-                                    <span class="px-2.5 py-1 rounded-full bg-black/[0.02] dark:bg-white/[0.04] border border-black/[0.04] dark:border-white/[0.06] text-[11px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]" x-text="m.spread + ' Pips'"></span>
+                                    <span class="px-2.5 py-1 rounded-full bg-black/[0.02] dark:bg-white/[0.04] border border-black/[0.04] dark:border-white/[0.06] text-[11px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]" x-text="m.spread > 0 ? formatSpread(m.spread) : 'Last'"></span>
                                 </td>
 
                                 <!-- 24h Change -->

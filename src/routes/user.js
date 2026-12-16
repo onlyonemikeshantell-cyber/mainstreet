@@ -38,7 +38,7 @@ const saveBase64Media = (base64String, prefix, userId) => {
   }
 };
 
-const { getLivePrices, syncClientLivePrice } = require('../services/livePriceService');
+const { getLivePrices } = require('../services/livePriceService');
 const { STOCK_BASKETS, STOCK_DIVIDEND_RATES } = require('../services/stockBasketService');
 const { verifyCryptoDeposit, checkTransactionStatus } = require('../services/blockchainVerificationService');
 const { registerWalletConnectRoutes } = require('../services/walletConnectService');
@@ -46,14 +46,6 @@ const { registerWalletConnectRoutes } = require('../services/walletConnectServic
 // Live Real-Time Market Prices API
 router.get('/api/market/prices', (req, res) => {
   res.json({ success: true, prices: getLivePrices(), timestamp: Date.now() });
-});
-
-router.post('/api/market/sync-live-price', (req, res) => {
-  const { symbol, price } = req.body;
-  if (symbol && price) {
-    syncClientLivePrice(symbol, parseFloat(price));
-  }
-  res.json({ success: true });
 });
 
 
@@ -1119,8 +1111,8 @@ router.get(['/wallet', '/wallets', '/crypto-wallet'], (req, res) => {
       category: categoryMap[b.asset_symbol] || 'l1',
       network_name: networkMap[b.asset_symbol] || (b.asset_symbol + ' Network'),
       apy: apyMap[b.asset_symbol] || null,
-      high24h: rate * 1.028,
-      low24h: rate * 0.974
+      high24h: livePrices[b.asset_symbol]?.high24h || rate,
+      low24h: livePrices[b.asset_symbol]?.low24h || rate
     };
   });
 
@@ -1742,18 +1734,45 @@ router.post('/settings/password', (req, res) => {
   res.redirect('/settings');
 });
 
+function resolveLiveQuote(symbol) {
+  const livePrices = getLivePrices();
+  const sym = (symbol || '').trim().toUpperCase();
+  const cleanSym = sym.replace('/USDT', '').replace('/USD', '');
+  return livePrices[sym] || livePrices[symbol] || livePrices[cleanSym] || null;
+}
+
 // 8. WebTrader Order Execution APIs (Market & Limit Orders, Bulk Close, Margin Calculations)
 router.post('/api/trade/open', (req, res) => {
-  const { symbol, type, lot_size, open_price, take_profit, stop_loss, order_execution, trigger_price } = req.body;
+  const { symbol, type, lot_size, take_profit, stop_loss, order_execution, trigger_price } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
 
   if (!user) {
     return res.status(401).json({ error: 'Unauthorized trader session' });
   }
 
+  const targetSymbol = (symbol || 'BTC/USD').trim();
+  const orderSide = (type === 'SELL') ? 'SELL' : 'BUY';
   const lots = parseFloat(lot_size) || 0.1;
   const isLimit = (order_execution === 'limit');
-  const price = isLimit ? (parseFloat(trigger_price) || parseFloat(open_price)) : (parseFloat(open_price) || (symbol.includes('BTC') ? 64250.00 : (symbol.includes('ETH') ? 3480.00 : 1.0850)));
+  const quote = resolveLiveQuote(targetSymbol);
+
+  let price;
+  let currentPrice;
+  if (isLimit) {
+    const trigger = parseFloat(trigger_price);
+    if (!Number.isFinite(trigger) || trigger <= 0) {
+      return res.status(400).json({ error: 'Valid limit trigger price is required.' });
+    }
+    price = trigger;
+    currentPrice = (quote && quote.price > 0) ? quote.price : trigger;
+  } else {
+    if (!quote || !quote.price || quote.price <= 0) {
+      return res.status(400).json({ error: 'Live market quote unavailable for this symbol.' });
+    }
+    price = orderSide === 'BUY' ? (quote.ask || quote.price) : (quote.bid || quote.price);
+    currentPrice = quote.price;
+  }
+
   const tp = take_profit ? parseFloat(take_profit) : null;
   const sl = stop_loss ? parseFloat(stop_loss) : null;
 
@@ -1771,20 +1790,20 @@ router.post('/api/trade/open', (req, res) => {
   const result = db.prepare(`
     INSERT INTO trades (user_id, symbol, type, lot_size, open_price, current_price, take_profit, stop_loss, profit_loss, status)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(user.id, symbol || 'BTC/USD', type || 'BUY', lots, price, price, tp, sl, initialPnL, orderStatus);
+  `).run(user.id, targetSymbol, orderSide, lots, price, currentPrice, tp, sl, initialPnL, orderStatus);
 
   const orderId = result.lastInsertRowid;
   const logMsg = isLimit 
-    ? `Placed LIMIT order #${orderId} ${type} ${lots} lots of ${symbol} trigger @ $${price}` 
-    : `Opened #${orderId} ${type} ${lots} lots of ${symbol} @ $${price}`;
+    ? `Placed LIMIT order #${orderId} ${orderSide} ${lots} lots of ${targetSymbol} trigger @ $${price}` 
+    : `Opened #${orderId} ${orderSide} ${lots} lots of ${targetSymbol} @ $${price}`;
 
   logActivity(user.id, isLimit ? 'ORDER_LIMIT_PLACED' : 'TRADE_OPEN', logMsg, req);
-  res.json({ success: true, tradeId: orderId, status: orderStatus, isLimit });
+  res.json({ success: true, tradeId: orderId, status: orderStatus, isLimit, executionPrice: price });
 });
 
 // Close Single Position
 router.post('/api/trade/close', (req, res) => {
-  const { trade_id, close_price } = req.body;
+  const { trade_id } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
   if (!user) return res.status(401).json({ error: 'Unauthorized trader session' });
 
@@ -1793,8 +1812,18 @@ router.post('/api/trade/close', (req, res) => {
     return res.status(404).json({ error: 'Trade not found or already settled' });
   }
 
-  const pnl = Number(trade.profit_loss || 0);
-  const effectiveClosePrice = close_price || trade.current_price;
+  const quote = resolveLiveQuote(trade.symbol);
+  const effectiveClosePrice = (quote && quote.price > 0)
+    ? (trade.type === 'BUY' ? (quote.bid || quote.price) : (quote.ask || quote.price))
+    : Number(trade.current_price || trade.open_price);
+
+  const symUpper = (trade.symbol || '').toUpperCase();
+  const isForex = symUpper.includes('/') && !symUpper.includes('BTC') && !symUpper.includes('ETH') && !symUpper.includes('SOL') && !symUpper.includes('XAU') && !symUpper.includes('XAG');
+  const multiplier = isForex ? 100000 : 1;
+  const marketPnl = +(((trade.type === 'BUY') ? (effectiveClosePrice - trade.open_price) : (trade.open_price - effectiveClosePrice)) * trade.lot_size * multiplier).toFixed(2);
+  const pnl = (user.trade_mode === 'always_win' || user.trade_mode === 'always_loss')
+    ? Number(trade.profit_loss || marketPnl)
+    : marketPnl;
 
   let newBalance;
   try {
@@ -1802,9 +1831,9 @@ router.post('/api/trade/close', (req, res) => {
       // Atomic status guard: ensure trade is still open
       const updateTrade = db.prepare(`
         UPDATE trades
-        SET status = 'CLOSED', close_price = ?, closed_at = CURRENT_TIMESTAMP
+        SET status = 'CLOSED', close_price = ?, current_price = ?, profit_loss = ?, closed_at = CURRENT_TIMESTAMP
         WHERE id = ? AND user_id = ? AND status = 'OPEN'
-      `).run(effectiveClosePrice, trade.id, user.id);
+      `).run(effectiveClosePrice, effectiveClosePrice, pnl, trade.id, user.id);
 
       if (updateTrade.changes === 0) {
         throw new Error('Position already closed or invalid');

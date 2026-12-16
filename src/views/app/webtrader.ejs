@@ -296,8 +296,7 @@ function webTraderApp() {
             this.updateClocks();
             this.pollPrices();
             setInterval(() => this.updateClocks(), 1000);
-            setInterval(() => this.pollPrices(), 1000);
-            setInterval(() => this.synthesizeClientTick(), 500);
+            setInterval(() => this.pollPrices(), 2000);
             setInterval(() => this.syncServerState(), 3000);
             this.calculatePnL();
             this._lastTvDark = document.documentElement.classList.contains('dark');
@@ -422,13 +421,13 @@ function webTraderApp() {
                                 
                                 this.rates[k] = {
                                     ...quote,
-                                    high: old ? Math.max(old.high || quote.price, quote.price) : +(quote.price * 1.015).toFixed(2),
-                                    low: old ? Math.min(old.low || quote.price, quote.price) : +(quote.price * 0.985).toFixed(2),
+                                    high: quote.high24h || quote.price,
+                                    low: quote.low24h || quote.price,
                                     direction: dir,
                                     prevPrice: oldPrice,
                                     bid: quote.bid || quote.price,
                                     ask: quote.ask || quote.price,
-                                    spread: quote.spread || 0.05
+                                    spread: quote.spread !== undefined ? quote.spread : 0
                                 };
                             }
                         });
@@ -436,30 +435,6 @@ function webTraderApp() {
                         this.calculatePnL();
                     }
                 }).catch(function(e) {});
-        },
-
-        synthesizeClientTick() {
-            if (!this.rates || !this.rates[this.activeSymbol]) return;
-            const item = this.rates[this.activeSymbol];
-            const isForex = this.activeSymbol.includes('/') && !this.activeSymbol.includes('JPY');
-            const isMeme = this.activeSymbol === 'PEPE' || this.activeSymbol === 'SHIB';
-            const dec = isForex ? 4 : (isMeme ? 8 : 2);
-            
-            // Micro-Brownian tick perturbation between poll intervals
-            const microDelta = (Math.random() * 0.00016 - 0.00008);
-            const oldPrice = item.price;
-            const newPrice = +(item.price * (1 + microDelta)).toFixed(dec);
-
-            if (newPrice !== oldPrice) {
-                item.prevPrice = oldPrice;
-                item.price = newPrice;
-                item.direction = newPrice >= oldPrice ? 'up' : 'down';
-                const halfSpread = (item.spread || 0.05) / 2;
-                item.bid = +(newPrice - halfSpread).toFixed(dec);
-                item.ask = +(newPrice + halfSpread).toFixed(dec);
-                this.syncPrices();
-                this.calculatePnL();
-            }
         },
 
         selectSymbol(symbol, spread) {
@@ -635,14 +610,10 @@ function webTraderApp() {
         },
 
         syncPrices() {
-            const quote = this.rates[this.activeSymbol] || { price: 64820.50, bid: 64820.00, ask: 64821.20 };
-            const current = quote.price || 64820.50;
-            const isForex = this.activeSymbol.includes('/') && !this.activeSymbol.includes('JPY');
-            const isMeme = this.activeSymbol === 'PEPE' || this.activeSymbol === 'SHIB';
-            const dec = isForex ? 4 : (isMeme ? 8 : 2);
-
-            this.bidPrice = quote.bid !== undefined ? quote.bid : +(current - (this.activeSpread * 0.05)).toFixed(dec);
-            this.askPrice = quote.ask !== undefined ? quote.ask : +(current + (this.activeSpread * 0.05)).toFixed(dec);
+            const quote = this.rates[this.activeSymbol] || { price: 0, bid: 0, ask: 0 };
+            const current = quote.price || 0;
+            this.bidPrice = quote.bid || current;
+            this.askPrice = quote.ask || current;
             if (this.orderMode === 'market') this.limitPrice = current;
         },
 
