@@ -269,6 +269,26 @@ function webTraderApp() {
         },
 
         initTrader() {
+            // Resolve optional ?symbol= deep-link (e.g. from Cmd+K palette or homepage ticker)
+            try {
+                const urlSym = new URLSearchParams(window.location.search).get('symbol');
+                if (urlSym) {
+                    const q = urlSym.trim().toUpperCase();
+                    const list = this.allMarkets || [];
+                    const matched = list.find(m => m.symbol.toUpperCase() === q)
+                        || list.find(m => m.symbol.toUpperCase() === q + '/USDT')
+                        || list.find(m => m.symbol.toUpperCase() === q + '/USD')
+                        || list.find(m => m.symbol.toUpperCase().startsWith(q + '/'));
+                    if (matched) {
+                        this.sessionMode = matched.category === 'crypto' ? 'crypto' : 'traditional';
+                        this.activeSymbol = matched.symbol;
+                        this.activeSpread = matched.spread || 1.2;
+                    } else if (this.rates[q] || this.rates[q + '/USDT']) {
+                        this.activeSymbol = this.rates[q] ? q : (q + '/USDT');
+                        this.sessionMode = this.isCryptoActive ? 'crypto' : 'traditional';
+                    }
+                }
+            } catch (e) {}
             this.fetchEventsAndSignals();
             this.fetchCryptoSession();
             setInterval(() => this.fetchCryptoSession(), 2000);
@@ -281,7 +301,7 @@ function webTraderApp() {
             setInterval(() => this.syncServerState(), 3000);
             this.calculatePnL();
             this.$nextTick(() => {
-                this.mountChart();
+                this.selectSymbol(this.activeSymbol, this.activeSpread);
             });
         },
 
@@ -434,7 +454,9 @@ function webTraderApp() {
 
         selectSymbol(symbol, spread) {
             this.activeSymbol = symbol;
-            this.activeSpread = spread || 1.2;
+            const matchedMkt = (this.allMarkets || []).find(m => m.symbol === symbol);
+            const category = matchedMkt ? matchedMkt.category : '';
+            this.activeSpread = spread || (matchedMkt && matchedMkt.spread) || 1.2;
             
             // Universal TradingView Symbol Resolver (Supports USDT, USD, Forex, Metals, Equities)
             let tv = 'BITSTAMP:BTCUSD';
