@@ -1,20 +1,82 @@
 <%- include('../partials/header') %>
 
 <script>
+function normalizeRatesMap(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(k => {
+        const q = raw[k];
+        if (q && q.price > 0) {
+            out[k] = {
+                ...q,
+                high: q.high24h || q.price,
+                low: q.low24h || q.price,
+                bid: q.bid || q.price,
+                ask: q.ask || q.price,
+                spread: q.spread !== undefined ? q.spread : 0,
+                change24h: q.change24h !== undefined ? q.change24h : 0
+            };
+        }
+    });
+    return out;
+}
+
 function webTraderApp() {
+    const initialRates = normalizeRatesMap(<%- safeJson(typeof livePrices !== 'undefined' && livePrices ? livePrices : {}) %>);
+    const defaultBtc = initialRates['BTC/USDT'] || initialRates['BTC'] || { price: 0, bid: 0, ask: 0 };
+
     return {
         sessionMode: 'crypto', // 'crypto' | 'traditional'
         orderMode: 'market', // 'market' | 'limit'
-        limitPrice: 64820.50,
+        limitPrice: defaultBtc.price || 0,
         chartInterval: '15', // '1', '5', '15', '60', '240', 'D', 'W'
-        activePositionsTab: 'open', // 'open' | 'pending'
+        activePositionsTab: 'open', // 'open' | 'pending' | 'history'
         usedMargin: 0,
         freeMargin: <%= Number(user.equity || user.balance) %>,
         marginLevelPercent: 9999,
         cryptoSubFilter: 'all', // 'all' | 'top' | 'ai' | 'defi' | 'meme'
-        tradSubFilter: 'all', // 'all' | 'forex' | 'commodities' | 'indices'
+        tradSubFilter: 'all', // 'all' | 'etf' | 'stocks' | 'crypto' | 'forex' | 'commodities' | 'indices'
         searchMkt: '',
         allMarkets: <%- safeJson(markets || []) %>,
+        activeSymbol: 'BTC/USDT',
+        activeTvSymbol: 'BITSTAMP:BTCUSD',
+        activeSpread: 0,
+        orderType: 'BUY',
+        lotSize: 0.10,
+        cryptoLeverage: 50,
+        takeProfit: '',
+        stopLoss: '',
+        bidPrice: defaultBtc.bid || defaultBtc.price || 0,
+        askPrice: defaultBtc.ask || defaultBtc.price || 0,
+        liveBalance: <%= Number(user.balance) %>,
+        liveEquity: <%= Number(user.equity || user.balance) %>,
+        livePnL: 0,
+        positions: <%- safeJson(openTrades || []) %>,
+        pendingOrders: <%- safeJson(typeof pendingOrders !== 'undefined' && pendingOrders ? pendingOrders : []) %>,
+        closedTrades: <%- safeJson(typeof closedTrades !== 'undefined' && closedTrades ? closedTrades : []) %>,
+        executionSuccessMsg: '',
+        executionErrorMsg: '',
+        isSubmitting: false,
+        closingId: null,
+        calendarModal: false,
+        signalsDrawer: false,
+        economicEvents: [],
+        quantSignals: [],
+        soundEnabled: (function () {
+            try { return localStorage.getItem('wt_sound_enabled') !== 'false'; } catch (e) { return true; }
+        })(),
+        serverPing: 0,
+        utcTime: '',
+        sessionTodayPnL: 0,
+        sessionTradesCount: <%= openTrades.length %>,
+        sessionWinRate: 100,
+        sessionVolume: 0,
+        rates: initialRates,
+
+        isForexSymbol(symbol) {
+            const s = (symbol || '').toUpperCase();
+            return s.includes('/') && !s.includes('BTC') && !s.includes('ETH') && !s.includes('SOL') && !s.includes('XAU') && !s.includes('XAG');
+        },
 
         setSessionMode(mode) {
             this.sessionMode = mode;
@@ -22,15 +84,14 @@ function webTraderApp() {
             this.tradSubFilter = 'all';
             this.searchMkt = '';
             if (mode === 'crypto' && !this.isCryptoActive) {
-                this.selectSymbol('BTC/USDT', 0.1);
+                this.selectSymbol('BTC/USDT');
             } else if (mode === 'traditional' && this.isCryptoActive) {
-                this.selectSymbol('EUR/USD', 0.0);
+                this.selectSymbol('EUR/USD');
             }
         },
 
         get filteredMarketList() {
             return this.allMarkets.filter(m => {
-                // 1. Filter by Active Session Category (from header snapshot)
                 if (this.sessionMode === 'crypto') {
                     if (m.category !== 'crypto') return false;
                     const sym = m.symbol;
@@ -39,8 +100,7 @@ function webTraderApp() {
                     if (this.cryptoSubFilter === 'defi' && !['LINK/USDT', 'UNI/USDT', 'AAVE/USDT', 'ARB/USDT', 'OP/USDT', 'MATIC/USDT', 'HYPE/USDT', 'HYPE/USD', 'ONDO/USDT', 'ONDO/USD', 'ENA/USDT', 'ENA/USD', 'OM/USDT', 'OM/USD', 'SEI/USDT', 'SEI/USD', 'INJ/USDT', 'INJ/USD', 'PENDLE/USDT', 'PENDLE/USD', 'JUP/USDT', 'JUP/USD', 'AERO/USDT', 'AERO/USD'].includes(sym)) return false;
                     if (this.cryptoSubFilter === 'meme' && !['PEPE/USDT', 'SHIB/USDT', 'DOGE/USDT', 'WIF/USDT', 'WIF/USD', 'BONK/USDT', 'BONK/USD'].includes(sym)) return false;
                 } else {
-                    // Traditional Markets Session
-                    if (m.category === 'crypto') return false; // Exclude 24/7 raw crypto
+                    if (m.category === 'crypto') return false;
                     if (this.tradSubFilter === 'crypto' && m.category !== 'traditional_crypto') return false;
                     if (this.tradSubFilter === 'forex' && m.category !== 'forex') return false;
                     if (this.tradSubFilter === 'commodities' && m.category !== 'commodities') return false;
@@ -48,8 +108,6 @@ function webTraderApp() {
                     if (this.tradSubFilter === 'stocks' && m.category !== 'stocks') return false;
                     if (this.tradSubFilter === 'etf' && m.category !== 'etf') return false;
                 }
-
-                // 2. Filter by Search Query
                 if (this.searchMkt) {
                     const q = this.searchMkt.toLowerCase();
                     return m.symbol.toLowerCase().includes(q) || m.name.toLowerCase().includes(q);
@@ -57,219 +115,59 @@ function webTraderApp() {
                 return true;
             });
         },
-        activeSymbol: 'BTC/USDT',
-        activeTvSymbol: 'BITSTAMP:BTCUSD',
-        activeSpread: 1.2,
-        orderType: 'BUY',
-        lotSize: 0.10,
-        cryptoLeverage: 50,
+
         get isCryptoActive() {
-            return this.activeSymbol.includes('/USDT') || this.activeSymbol.includes('BTC') || this.activeSymbol.includes('ETH') || this.activeSymbol.includes('SOL') || this.activeSymbol.includes('BNB') || this.activeSymbol.includes('TAO') || this.activeSymbol.includes('RENDER') || this.activeSymbol.includes('ARB') || this.activeSymbol.includes('OP') || this.activeSymbol.includes('SUI') || this.activeSymbol.includes('PEPE');
+            const matched = (this.allMarkets || []).find(m => m.symbol === this.activeSymbol);
+            return (matched && matched.category === 'crypto') || this.activeSymbol.includes('/USDT');
         },
+
+        get activeLeverage() {
+            return this.isCryptoActive ? (this.cryptoLeverage || 50) : 100;
+        },
+
         get estimatedLiquidationPrice() {
             const p = (this.orderType === 'BUY') ? this.askPrice : this.bidPrice;
-            const lev = this.cryptoLeverage || 50;
+            const lev = this.activeLeverage;
+            if (!p || p <= 0) return '0.00';
             if (this.orderType === 'BUY') {
-                const liq = p * (1 - (1 / lev) + 0.005);
-                return Math.max(0, liq).toFixed(p < 5 ? 4 : 2);
+                const liq = Math.max(0, p * (1 - (1 / lev) + 0.005));
+                return this.formatQuotePrice(liq);
             } else {
                 const liq = p * (1 + (1 / lev) - 0.005);
-                return liq.toFixed(p < 5 ? 4 : 2);
+                return this.formatQuotePrice(liq);
             }
         },
+
         get orderNotionalValue() {
             const p = (this.orderType === 'BUY') ? this.askPrice : this.bidPrice;
-            return (p * this.lotSize).toFixed(2);
+            const lots = parseFloat(this.lotSize) || 0;
+            return (p * lots).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         },
-        get requiredCryptoMargin() {
-            const p = (this.orderType === 'BUY') ? this.askPrice : this.bidPrice;
-            const lev = this.cryptoLeverage || 50;
-            return ((p * this.lotSize) / lev).toFixed(2);
-        },
-        takeProfit: '',
-        stopLoss: '',
-        bidPrice: 64820.50,
-        askPrice: 64821.70,
-        liveBalance: <%= Number(user.balance) %>,
-        liveEquity: <%= Number(user.equity || user.balance) %>,
-        livePnL: 0,
-        positions: <%- safeJson(openTrades || []) %>,
-        pendingOrders: [],
-        closedTrades: <%- safeJson(typeof closedTrades !== 'undefined' && closedTrades ? closedTrades : []) %>,
-        executionSuccessMsg: '',
-        executionErrorMsg: '',
-        calendarModal: false,
-        signalsDrawer: false,
-        economicEvents: [],
-        quantSignals: [],
-        bullSentiment: 68,
-        bearSentiment: 32,
-        oneClickMode: true,
-        sessionMode: 'crypto', // 'crypto' | 'traditional'
-        cryptoData: null,
-        serverPing: 22,
-        utcTime: '',
-        
-        // Session Analytics
-        sessionTodayPnL: 0,
-        sessionTradesCount: <%= openTrades.length %>,
-        sessionWinRate: 100,
-        sessionVolume: 0.50,
 
-        rates: {
-            'BTC/USDT': { price: 64820.50, high: 65450.00, low: 63980.00 },
-            'ETH/USDT': { price: 3540.20, high: 3610.00, low: 3490.00 },
-            'SOL/USDT': { price: 148.60, high: 154.00, low: 142.50 },
-            'BNB/USDT': { price: 582.40, high: 595.00, low: 574.00 },
-            'XRP/USDT': { price: 0.5840, high: 0.6120, low: 0.5680 },
-            'ADA/USDT': { price: 0.3850, high: 0.4020, low: 0.3720 },
-            'AVAX/USDT': { price: 26.80, high: 28.40, low: 25.50 },
-            'DOGE/USDT': { price: 0.1080, high: 0.1140, low: 0.1020 },
-            'TAO/USDT': { price: 348.50, high: 365.00, low: 335.00 },
-            'RENDER/USDT': { price: 6.85, high: 7.20, low: 6.50 },
-            'NEAR/USDT': { price: 4.25, high: 4.50, low: 4.05 },
-            'FET/USDT': { price: 1.35, high: 1.48, low: 1.28 },
-            'LINK/USDT': { price: 11.85, high: 12.40, low: 11.20 },
-            'UNI/USDT': { price: 7.60, high: 8.10, low: 7.30 },
-            'AAVE/USDT': { price: 142.50, high: 150.00, low: 136.00 },
-            'ARB/USDT': { price: 0.5420, high: 0.5750, low: 0.5200 },
-            'OP/USDT': { price: 1.4500, high: 1.5500, low: 1.3800 },
-            'MATIC/USDT': { price: 0.4250, high: 0.4500, low: 0.4080 },
-            'SUI/USDT': { price: 0.9450, high: 1.0200, low: 0.8900 },
-            'APT/USDT': { price: 6.75, high: 7.15, low: 6.40 },
-            'TON/USDT': { price: 5.65, high: 5.90, low: 5.45 },
-            'PEPE/USDT': { price: 0.0000088, high: 0.0000094, low: 0.0000082 },
-            'SHIB/USDT': { price: 0.0000145, high: 0.0000155, low: 0.0000138 },
-            'LTC/USDT': { price: 65.40, high: 67.80, low: 63.90 },
-            'HYPE/USDT': { price: 26.8, high: 27.872, low: 25.728 },
-            'HYPE/USD': { price: 26.8, high: 27.872, low: 25.728 },
-            'ONDO/USDT': { price: 1.42, high: 1.4768, low: 1.3632 },
-            'ONDO/USD': { price: 1.42, high: 1.4768, low: 1.3632 },
-            'BGB/USDT': { price: 5.85, high: 6.084, low: 5.616 },
-            'BGB/USD': { price: 5.85, high: 6.084, low: 5.616 },
-            'HBAR/USDT': { price: 0.285, high: 0.2964, low: 0.2736 },
-            'HBAR/USD': { price: 0.285, high: 0.2964, low: 0.2736 },
-            'XLM/USDT': { price: 0.395, high: 0.4108, low: 0.3792 },
-            'XLM/USD': { price: 0.395, high: 0.4108, low: 0.3792 },
-            'ENA/USDT': { price: 0.84, high: 0.8736, low: 0.8064 },
-            'ENA/USD': { price: 0.84, high: 0.8736, low: 0.8064 },
-            'VIRTUAL/USDT': { price: 2.15, high: 2.236, low: 2.064 },
-            'VIRTUAL/USD': { price: 2.15, high: 2.236, low: 2.064 },
-            'WIF/USDT': { price: 1.65, high: 1.716, low: 1.584 },
-            'WIF/USD': { price: 1.65, high: 1.716, low: 1.584 },
-            'BONK/USDT': { price: 0.000028, high: 0.000029, low: 0.000027 },
-            'BONK/USD': { price: 0.000028, high: 0.000029, low: 0.000027 },
-            'KAS/USDT': { price: 0.142, high: 0.1477, low: 0.1363 },
-            'KAS/USD': { price: 0.142, high: 0.1477, low: 0.1363 },
-            'OM/USDT': { price: 4.25, high: 4.42, low: 4.08 },
-            'OM/USD': { price: 4.25, high: 4.42, low: 4.08 },
-            'SEI/USDT': { price: 0.44, high: 0.4576, low: 0.4224 },
-            'SEI/USD': { price: 0.44, high: 0.4576, low: 0.4224 },
-            'INJ/USDT': { price: 22.4, high: 23.296, low: 21.504 },
-            'INJ/USD': { price: 22.4, high: 23.296, low: 21.504 },
-            'PENDLE/USDT': { price: 4.85, high: 5.044, low: 4.656 },
-            'PENDLE/USD': { price: 4.85, high: 5.044, low: 4.656 },
-            'JUP/USDT': { price: 0.96, high: 0.9984, low: 0.9216 },
-            'JUP/USD': { price: 0.96, high: 0.9984, low: 0.9216 },
-            'AERO/USDT': { price: 1.28, high: 1.3312, low: 1.2288 },
-            'AERO/USD': { price: 1.28, high: 1.3312, low: 1.2288 },
-            'WLD/USDT': { price: 2.35, high: 2.444, low: 2.256 },
-            'WLD/USD': { price: 2.35, high: 2.444, low: 2.256 },
-            'TRX/USDT': { price: 0.248, high: 0.2579, low: 0.2381 },
-            'TRX/USD': { price: 0.248, high: 0.2579, low: 0.2381 },
-            'IBIT': { price: 36.85, high: 37.90, low: 36.10 },
-            'ETHA': { price: 28.40, high: 29.50, low: 27.80 },
-            'FBTC': { price: 62.10, high: 63.80, low: 61.20 },
-            'GBTC': { price: 54.75, high: 56.20, low: 53.90 },
-            'BTC-FUT': { price: 65120.00, high: 65800.00, low: 64200.00 },
-            'ETH-FUT': { price: 3565.00, high: 3640.00, low: 3510.00 },
-            'MSTR': { price: 142.80, high: 151.00, low: 138.50 },
-            'COIN': { price: 218.60, high: 226.00, low: 212.00 },
-            'MARA': { price: 18.90, high: 20.40, low: 17.80 },
-            'RIOT': { price: 10.45, high: 11.20, low: 9.90 },
-            'BTC/EUR': { price: 59720.00, high: 60400.00, low: 59100.00 },
-            'BTC/GBP': { price: 50100.00, high: 50800.00, low: 49600.00 },
-            'ETH/EUR': { price: 3260.00, high: 3340.00, low: 3210.00 },
-            'BTC/USD': { price: 64820.50, high: 65450.00, low: 63980.00 },
-            'ETH/USD': { price: 3540.20, high: 3610.00, low: 3490.00 },
-            'SOL/USD': { price: 148.60, high: 154.00, low: 142.50 },
-            'BNB/USD': { price: 582.40, high: 595.00, low: 574.00 },
-            'XRP/USD': { price: 0.5840, high: 0.6120, low: 0.5680 },
-            'ADA/USD': { price: 0.3850, high: 0.4020, low: 0.3720 },
-            'AVAX/USD': { price: 26.80, high: 28.40, low: 25.50 },
-            'DOGE/USD': { price: 0.1080, high: 0.1140, low: 0.1020 },
-            'DOT/USD': { price: 4.65, high: 4.88, low: 4.45 },
-            'LINK/USD': { price: 11.85, high: 12.40, low: 11.20 },
-            'NEAR/USD': { price: 4.25, high: 4.50, low: 4.05 },
-            'SUI/USD': { price: 0.9450, high: 1.0200, low: 0.8900 },
-            'LTC/USD': { price: 65.40, high: 67.80, low: 63.90 },
-            'MATIC/USD': { price: 0.4250, high: 0.4500, low: 0.4080 },
-            'EUR/USD': { price: 1.0854, high: 1.0890, low: 1.0820 },
-            'GBP/USD': { price: 1.2940, high: 1.2985, low: 1.2890 },
-            'USD/JPY': { price: 155.80, high: 156.40, low: 155.10 },
-            'USD/CHF': { price: 0.8920, high: 0.8965, low: 0.8880 },
-            'AUD/USD': { price: 0.6680, high: 0.6720, low: 0.6640 },
-            'USD/CAD': { price: 1.3680, high: 1.3725, low: 1.3630 },
-            'NZD/USD': { price: 0.6080, high: 0.6120, low: 0.6030 },
-            'EUR/GBP': { price: 0.8385, high: 0.8420, low: 0.8350 },
-            'EUR/JPY': { price: 169.10, high: 169.80, low: 168.40 },
-            'GBP/JPY': { price: 201.60, high: 202.50, low: 200.80 },
-            'USD/SGD': { price: 1.3480, high: 1.3520, low: 1.3440 },
-            'XAU/USD': { price: 2418.50, high: 2435.00, low: 2402.00 },
-            'XAG/USD': { price: 31.25, high: 32.10, low: 30.80 },
-            'USOIL': { price: 78.40, high: 79.80, low: 77.20 },
-            'UKOIL': { price: 82.60, high: 84.10, low: 81.40 },
-            'NATGAS': { price: 2.15, high: 2.28, low: 2.05 },
-            'XPT/USD': { price: 985.00, high: 998.00, low: 972.00 },
-            'US30': { price: 39850.00, high: 40120.00, low: 39600.00 },
-            'NAS100': { price: 18650.20, high: 18800.00, low: 18450.00 },
-            'SPX500': { price: 5480.00, high: 5520.00, low: 5440.00 },
-            'GER40': { price: 18320.00, high: 18450.00, low: 18200.00 },
-            'UK100': { price: 8240.00, high: 8290.00, low: 8180.00 },
-            'JPN225': { price: 38400.00, high: 38800.00, low: 38100.00 },
-            'NVDA': { price: 128.50, high: 132.00, low: 125.80 },
-            'AAPL': { price: 224.20, high: 227.50, low: 221.80 },
-            'MSFT': { price: 418.50, high: 422.00, low: 415.20 },
-            'NVDA': { price: 128.50, high: 132.00, low: 125.80 },
-            'TSLA': { price: 218.40, high: 225.00, low: 212.50 },
-            'AMZN': { price: 178.60, high: 181.20, low: 176.40 },
-            'GOOGL': { price: 164.80, high: 167.00, low: 163.10 },
-            'META': { price: 512.30, high: 518.00, low: 506.50 },
-            'AMD': { price: 152.40, high: 156.00, low: 149.80 },
-            'NFLX': { price: 684.20, high: 692.00, low: 677.00 },
-            'PLTR': { price: 31.80, high: 33.20, low: 30.50 },
-            'JPM': { price: 214.50, high: 217.00, low: 212.20 },
-            'V': { price: 268.90, high: 271.50, low: 266.80 },
-            'BRK.B': { price: 448.20, high: 452.00, low: 445.00 },
-            'LLY': { price: 942.50, high: 955.00, low: 932.00 },
-            'DIS': { price: 92.40, high: 94.00, low: 90.80 },
-            'BABA': { price: 82.50, high: 84.50, low: 80.80 },
-            'TSM': { price: 168.40, high: 172.00, low: 165.20 },
-            'UBER': { price: 72.80, high: 74.50, low: 71.20 },
-            'APP': { price: 368.50, high: 377.71, low: 359.29 },
-            'VST': { price: 158.40, high: 162.36, low: 154.44 },
-            'CEG': { price: 274.20, high: 281.05, low: 267.34 },
-            'GEV': { price: 382.60, high: 392.16, low: 373.04 },
-            'HOOD': { price: 54.80, high: 56.17, low: 53.43 },
-            'RKLB': { price: 28.40, high: 29.11, low: 27.69 },
-            'HIMS': { price: 42.60, high: 43.66, low: 41.54 },
-            'CVNA': { price: 248.90, high: 255.12, low: 242.68 },
-            'AXON': { price: 618.40, high: 633.86, low: 602.94 },
-            'RDDT': { price: 164.50, high: 168.61, low: 160.39 },
-            'VRT': { price: 126.80, high: 129.97, low: 123.63 },
-            'SPOT': { price: 542.30, high: 555.86, low: 528.74 },
-            'CRWD': { price: 392.50, high: 402.31, low: 382.69 },
-            'ASTS': { price: 31.20, high: 31.98, low: 30.42 },
-            'IONQ': { price: 34.80, high: 35.67, low: 33.93 },
-            'ALAB': { price: 112.40, high: 115.21, low: 109.59 },
-            'SMCI': { price: 48.60, high: 49.81, low: 47.38 },
-            'SOFI': { price: 16.40, high: 16.81, low: 15.99 },
-            'TPL': { price: 1340.00, high: 1373.50, low: 1306.50 },
-            'FIX': { price: 462.50, high: 474.06, low: 450.94 }
+        get requiredOrderMargin() {
+            const p = (this.orderType === 'BUY') ? this.askPrice : this.bidPrice;
+            const lots = parseFloat(this.lotSize) || 0;
+            return ((p * lots) / this.activeLeverage).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+
+        get sessionDayRangePercent() {
+            const cur = this.lookupQuote(this.activeSymbol);
+            if (!cur || !cur.price) return '50.0';
+            const lo = cur.low || cur.price;
+            const hi = cur.high || cur.price;
+            const range = hi - lo;
+            if (range <= 0) return '50.0';
+            const pct = ((cur.price - lo) / range) * 100;
+            return Math.min(100, Math.max(0, pct)).toFixed(1);
+        },
+
+        lookupQuote(symbol) {
+            if (!symbol) return null;
+            const clean = symbol.replace('/USDT', '').replace('/USD', '');
+            return this.rates[symbol] || this.rates[clean] || null;
         },
 
         initTrader() {
-            // Resolve optional ?symbol= deep-link (e.g. from Cmd+K palette or homepage ticker)
             try {
                 const urlSym = new URLSearchParams(window.location.search).get('symbol');
                 if (urlSym) {
@@ -282,23 +180,25 @@ function webTraderApp() {
                     if (matched) {
                         this.sessionMode = matched.category === 'crypto' ? 'crypto' : 'traditional';
                         this.activeSymbol = matched.symbol;
-                        this.activeSpread = matched.spread || 1.2;
+                        this.activeSpread = matched.spread || 0;
                     } else if (this.rates[q] || this.rates[q + '/USDT']) {
                         this.activeSymbol = this.rates[q] ? q : (q + '/USDT');
                         this.sessionMode = this.isCryptoActive ? 'crypto' : 'traditional';
                     }
                 }
             } catch (e) {}
+
             this.fetchEventsAndSignals();
-            this.fetchCryptoSession();
-            setInterval(() => this.fetchCryptoSession(), 2000);
             this.syncPrices();
             this.updateClocks();
             this.pollPrices();
+            this.syncServerState();
+            this.calculatePnL();
+
             setInterval(() => this.updateClocks(), 1000);
             setInterval(() => this.pollPrices(), 2000);
-            setInterval(() => this.syncServerState(), 3000);
-            this.calculatePnL();
+            setInterval(() => this.syncServerState(), 4000);
+
             this._lastTvDark = document.documentElement.classList.contains('dark');
             try {
                 new MutationObserver(() => {
@@ -309,6 +209,7 @@ function webTraderApp() {
                     }
                 }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
             } catch (e) {}
+
             this.$nextTick(() => {
                 this.selectSymbol(this.activeSymbol, this.activeSpread);
             });
@@ -319,7 +220,6 @@ function webTraderApp() {
             this.mountChart();
         },
 
-        // Web Audio Synthesizer for Institutional Acoustic Feedback
         playChime(type) {
             if (!this.soundEnabled) return;
             try {
@@ -329,38 +229,35 @@ function webTraderApp() {
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 if (type === 'fill') {
-                    // Two-tone institutional execution bell
-                    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-                    osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.1); // A5
-                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+                    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+                    osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
                     osc.start();
-                    osc.stop(ctx.currentTime + 0.5);
+                    osc.stop(ctx.currentTime + 0.45);
                 } else if (type === 'error') {
-                    // Low warning buzz
                     osc.type = 'sawtooth';
                     osc.frequency.setValueAtTime(150, ctx.currentTime);
-                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
                     osc.start();
-                    osc.stop(ctx.currentTime + 0.35);
+                    osc.stop(ctx.currentTime + 0.3);
                 }
-            } catch(e) {}
+            } catch (e) {}
         },
 
         mountChart() {
             const container = document.getElementById('tv_chart_container');
             if (!container) return;
             container.innerHTML = '';
-            
+
             const iframe = document.createElement('iframe');
             iframe.style.width = '100%';
             iframe.style.height = '100%';
             iframe.style.border = 'none';
             iframe.setAttribute('allowtransparency', 'true');
             iframe.setAttribute('scrolling', 'no');
-            
-            // Encode symbol properly for TradingView widgetembed with active timeframe & synced theme
+
             const sym = encodeURIComponent(this.activeTvSymbol || 'BITSTAMP:BTCUSD');
             const interval = encodeURIComponent(this.chartInterval || '15');
             const tvTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
@@ -370,13 +267,12 @@ function webTraderApp() {
 
         updateClocks() {
             const now = new Date();
-            const utcHours = now.getUTCHours();
-            const utcMins = String(now.getUTCMinutes()).padStart(2, '0');
-            const utcSecs = String(now.getUTCSeconds()).padStart(2, '0');
-            this.utcTime = `${String(utcHours).padStart(2, '0')}:${utcMins}:${utcSecs} UTC`;
+            const h = String(now.getUTCHours()).padStart(2, '0');
+            const m = String(now.getUTCMinutes()).padStart(2, '0');
+            const s = String(now.getUTCSeconds()).padStart(2, '0');
+            this.utcTime = `${h}:${m}:${s} UTC`;
         },
 
-        // Global Market Session Status (Sydney, Tokyo, London, New York)
         isSessionOpen(session) {
             const h = new Date().getUTCHours();
             if (session === 'sydney') return (h >= 22 || h < 7);
@@ -388,19 +284,12 @@ function webTraderApp() {
 
         get activeOverlap() {
             const h = new Date().getUTCHours();
-            if (h >= 13 && h < 17) return 'London / New York Overlap (Peak Liquidity)';
-            if (h >= 8 && h < 9) return 'Tokyo / London Overlap (High Liquidity)';
-            if (this.isSessionOpen('newyork')) return 'New York Session Active';
-            if (this.isSessionOpen('london')) return 'London Session Active';
-            if (this.isSessionOpen('tokyo')) return 'Tokyo Session Active';
-            return 'Sydney Session Active';
-        },
-
-        get sessionDayRangePercent() {
-            const cur = this.rates[this.activeSymbol] || { price: 64820.50, high: 65450.00, low: 63980.00 };
-            const range = (cur.high - cur.low) || 1;
-            const pct = ((cur.price - cur.low) / range) * 100;
-            return Math.min(100, Math.max(0, pct)).toFixed(1);
+            if (h >= 13 && h < 17) return 'LON / NYC Overlap';
+            if (h >= 8 && h < 9) return 'TYO / LON Overlap';
+            if (this.isSessionOpen('newyork')) return 'New York Session';
+            if (this.isSessionOpen('london')) return 'London Session';
+            if (this.isSessionOpen('tokyo')) return 'Tokyo Session';
+            return 'Sydney Session';
         },
 
         pollPrices() {
@@ -411,14 +300,13 @@ function webTraderApp() {
                     this.serverPing = Math.max(1, Math.round(performance.now() - t0));
                     if (data && data.success && data.prices) {
                         const p = data.prices;
-                        // Synchronize every available market rate with sub-second direction & spread
                         Object.keys(p).forEach(k => {
                             const quote = p[k];
-                            if (quote && quote.price) {
+                            if (quote && quote.price > 0) {
                                 const old = this.rates[k];
                                 const oldPrice = old ? old.price : quote.price;
                                 const dir = quote.direction || (quote.price > oldPrice ? 'up' : (quote.price < oldPrice ? 'down' : 'flat'));
-                                
+
                                 this.rates[k] = {
                                     ...quote,
                                     high: quote.high24h || quote.price,
@@ -434,20 +322,16 @@ function webTraderApp() {
                         this.syncPrices();
                         this.calculatePnL();
                     }
-                }).catch(function(e) {});
+                }).catch(() => {});
         },
 
         selectSymbol(symbol, spread) {
             this.activeSymbol = symbol;
             const matchedMkt = (this.allMarkets || []).find(m => m.symbol === symbol);
             const category = matchedMkt ? matchedMkt.category : '';
-            this.activeSpread = spread || (matchedMkt && matchedMkt.spread) || 1.2;
-            
-            // Universal TradingView Symbol Resolver (Supports USDT, USD, Forex, Metals, Equities)
-            let tv = 'BITSTAMP:BTCUSD';
-            const clean = symbol.replace('/', '').toUpperCase();
+            this.activeSpread = spread !== undefined ? spread : (matchedMkt ? matchedMkt.spread : 0);
 
-            // 1. Crypto Pairs
+            let tv = 'BITSTAMP:BTCUSD';
             if (symbol.startsWith('BTC')) tv = 'BITSTAMP:BTCUSD';
             else if (symbol.startsWith('ETH')) tv = 'BITSTAMP:ETHUSD';
             else if (symbol.startsWith('SOL')) tv = 'BINANCE:SOLUSDT';
@@ -465,7 +349,7 @@ function webTraderApp() {
             else if (symbol.startsWith('AAVE')) tv = 'BINANCE:AAVEUSDT';
             else if (symbol.startsWith('ARB')) tv = 'BINANCE:ARBUSDT';
             else if (symbol.startsWith('OP')) tv = 'BINANCE:OPUSDT';
-            else if (symbol.startsWith('MATIC')) tv = 'BINANCE:MATICUSDT';
+            else if (symbol.startsWith('MATIC')) tv = 'BINANCE:POLUSDT';
             else if (symbol.startsWith('SUI')) tv = 'BINANCE:SUIUSDT';
             else if (symbol.startsWith('APT')) tv = 'BINANCE:APTUSDT';
             else if (symbol.startsWith('TON')) tv = 'OKX:TONUSDT';
@@ -482,7 +366,7 @@ function webTraderApp() {
             else if (symbol.startsWith('WIF')) tv = 'BINANCE:WIFUSDT';
             else if (symbol.startsWith('BONK')) tv = 'BINANCE:BONKUSDT';
             else if (symbol.startsWith('KAS')) tv = 'BYBIT:KASUSDT';
-            else if (symbol.startsWith('OM')) tv = 'BINANCE:OMUSDT';
+            else if (symbol.startsWith('OM')) tv = 'MEXC:MANTRAUSDT';
             else if (symbol.startsWith('SEI')) tv = 'BINANCE:SEIUSDT';
             else if (symbol.startsWith('INJ')) tv = 'BINANCE:INJUSDT';
             else if (symbol.startsWith('PENDLE')) tv = 'BINANCE:PENDLEUSDT';
@@ -490,119 +374,30 @@ function webTraderApp() {
             else if (symbol.startsWith('AERO')) tv = 'COINBASE:AEROUSD';
             else if (symbol.startsWith('WLD')) tv = 'BINANCE:WLDUSDT';
             else if (symbol.startsWith('TRX')) tv = 'BINANCE:TRXUSDT';
-
-            // 2. Forex Currencies
+            // Forex
             else if (symbol === 'EUR/USD') tv = 'FX:EURUSD';
             else if (symbol === 'GBP/USD') tv = 'FX:GBPUSD';
             else if (symbol === 'USD/JPY') tv = 'FX:USDJPY';
             else if (symbol === 'USD/CHF') tv = 'FX:USDCHF';
             else if (symbol === 'AUD/USD') tv = 'FX:AUDUSD';
             else if (symbol === 'USD/CAD') tv = 'FX:USDCAD';
-
-            // 3. Commodities & Metals
+            // Commodities & Indices
             else if (symbol === 'XAU/USD') tv = 'OANDA:XAUUSD';
             else if (symbol === 'XAG/USD') tv = 'OANDA:XAGUSD';
             else if (symbol === 'USOIL') tv = 'TVC:USOIL';
-
-            // 4. Indices & Tech Equities
             else if (symbol === 'US30') tv = 'CAPITALCOM:US30';
             else if (symbol === 'NAS100') tv = 'CAPITALCOM:US100';
             else if (symbol === 'SPX500') tv = 'CAPITALCOM:US500';
-            else if (symbol === 'NVDA') tv = 'NASDAQ:NVDA';
-            else if (symbol === 'AAPL') tv = 'NASDAQ:AAPL';
-            else if (symbol === 'TSLA') tv = 'NASDAQ:TSLA';
-            // 6. Global Stocks & Equities
-            else if (symbol === 'AAPL') tv = 'NASDAQ:AAPL';
-            else if (symbol === 'MSFT') tv = 'NASDAQ:MSFT';
-            else if (symbol === 'NVDA') tv = 'NASDAQ:NVDA';
-            else if (symbol === 'TSLA') tv = 'NASDAQ:TSLA';
-            else if (symbol === 'AMZN') tv = 'NASDAQ:AMZN';
-            else if (symbol === 'GOOGL') tv = 'NASDAQ:GOOGL';
-            else if (symbol === 'META') tv = 'NASDAQ:META';
-            else if (symbol === 'AMD') tv = 'NASDAQ:AMD';
-            else if (symbol === 'NFLX') tv = 'NASDAQ:NFLX';
-            else if (symbol === 'PLTR') tv = 'NASDAQ:PLTR';
-            else if (symbol === 'AVGO') tv = 'NASDAQ:AVGO';
-            else if (symbol === 'ORCL') tv = 'NYSE:ORCL';
-            else if (symbol === 'CRM') tv = 'NYSE:CRM';
-            else if (symbol === 'INTC') tv = 'NASDAQ:INTC';
-            else if (symbol === 'QCOM') tv = 'NASDAQ:QCOM';
-            else if (symbol === 'ARM') tv = 'NASDAQ:ARM';
-            else if (symbol === 'MU') tv = 'NASDAQ:MU';
-            else if (symbol === 'ASML') tv = 'NASDAQ:ASML';
-            else if (symbol === 'JPM') tv = 'NYSE:JPM';
-            else if (symbol === 'V') tv = 'NYSE:V';
-            else if (symbol === 'MA') tv = 'NYSE:MA';
-            else if (symbol === 'BRK.B') tv = 'NYSE:BRK.B';
-            else if (symbol === 'BAC') tv = 'NYSE:BAC';
-            else if (symbol === 'GS') tv = 'NYSE:GS';
-            else if (symbol === 'MS') tv = 'NYSE:MS';
-            else if (symbol === 'WMT') tv = 'NYSE:WMT';
-            else if (symbol === 'COST') tv = 'NASDAQ:COST';
-            else if (symbol === 'HD') tv = 'NYSE:HD';
-            else if (symbol === 'KO') tv = 'NYSE:KO';
-            else if (symbol === 'PEP') tv = 'NASDAQ:PEP';
-            else if (symbol === 'PG') tv = 'NYSE:PG';
-            else if (symbol === 'MCD') tv = 'NYSE:MCD';
-            else if (symbol === 'NKE') tv = 'NYSE:NKE';
-            else if (symbol === 'LLY') tv = 'NYSE:LLY';
-            else if (symbol === 'JNJ') tv = 'NYSE:JNJ';
-            else if (symbol === 'UNH') tv = 'NYSE:UNH';
-            else if (symbol === 'ABBV') tv = 'NYSE:ABBV';
-            else if (symbol === 'MRK') tv = 'NYSE:MRK';
-            else if (symbol === 'PFE') tv = 'NYSE:PFE';
-            else if (symbol === 'ISRG') tv = 'NASDAQ:ISRG';
-            else if (symbol === 'VRTX') tv = 'NASDAQ:VRTX';
-            else if (symbol === 'REGN') tv = 'NASDAQ:REGN';
-            else if (symbol === 'XOM') tv = 'NYSE:XOM';
-            else if (symbol === 'CVX') tv = 'NYSE:CVX';
-            else if (symbol === 'NEE') tv = 'NYSE:NEE';
-            else if (symbol === 'ENPH') tv = 'NASDAQ:ENPH';
-            else if (symbol === 'APP') tv = 'NASDAQ:APP';
-            else if (symbol === 'VST') tv = 'NYSE:VST';
-            else if (symbol === 'CEG') tv = 'NASDAQ:CEG';
-            else if (symbol === 'GEV') tv = 'NYSE:GEV';
-            else if (symbol === 'HOOD') tv = 'NASDAQ:HOOD';
-            else if (symbol === 'RKLB') tv = 'NASDAQ:RKLB';
-            else if (symbol === 'HIMS') tv = 'NYSE:HIMS';
-            else if (symbol === 'CVNA') tv = 'NYSE:CVNA';
-            else if (symbol === 'AXON') tv = 'NASDAQ:AXON';
-            else if (symbol === 'RDDT') tv = 'NYSE:RDDT';
-            else if (symbol === 'VRT') tv = 'NYSE:VRT';
-            else if (symbol === 'SPOT') tv = 'NYSE:SPOT';
-            else if (symbol === 'CRWD') tv = 'NASDAQ:CRWD';
-            else if (symbol === 'ASTS') tv = 'NASDAQ:ASTS';
-            else if (symbol === 'IONQ') tv = 'NYSE:IONQ';
-            else if (symbol === 'ALAB') tv = 'NASDAQ:ALAB';
-            else if (symbol === 'SMCI') tv = 'NASDAQ:SMCI';
-            else if (symbol === 'SOFI') tv = 'NASDAQ:SOFI';
-            else if (symbol === 'TPL') tv = 'NYSE:TPL';
-            else if (symbol === 'FIX') tv = 'NYSE:FIX';
-            else if (symbol === 'FSLR') tv = 'NASDAQ:FSLR';
-            else if (symbol === 'CAT') tv = 'NYSE:CAT';
-            else if (symbol === 'BA') tv = 'NYSE:BA';
-            else if (symbol === 'LMT') tv = 'NYSE:LMT';
-            else if (symbol === 'GE') tv = 'NYSE:GE';
-            else if (symbol === 'DIS') tv = 'NYSE:DIS';
-            else if (symbol === 'BABA') tv = 'NYSE:BABA';
-            else if (symbol === 'TSM') tv = 'NYSE:TSM';
-            else if (symbol === 'UBER') tv = 'NYSE:UBER';
-
-            // 5. Traditional Crypto ETFs, Equities & Futures
+            // Crypto ETFs & Futures
             else if (symbol === 'IBIT') tv = 'NASDAQ:IBIT';
             else if (symbol === 'ETHA') tv = 'NASDAQ:ETHA';
             else if (symbol === 'FBTC') tv = 'CBOE:FBTC';
             else if (symbol === 'GBTC') tv = 'AMEX:GBTC';
             else if (symbol === 'BTC-FUT') tv = 'CME:BTC1!';
             else if (symbol === 'ETH-FUT') tv = 'CME:ETH1!';
-            else if (symbol === 'MSTR') tv = 'NASDAQ:MSTR';
-            else if (symbol === 'COIN') tv = 'NASDAQ:COIN';
-            else if (symbol === 'MARA') tv = 'NASDAQ:MARA';
-            else if (symbol === 'RIOT') tv = 'NASDAQ:RIOT';
-            else if (symbol === 'BTC/EUR') tv = 'BITSTAMP:BTCEUR';
-            else if (symbol === 'BTC/GBP') tv = 'BITSTAMP:BTCGBP';
-            else if (symbol === 'ETH/EUR') tv = 'BITSTAMP:ETHEUR';
-            else if (category === 'stocks' || category === 'etf') tv = 'NASDAQ:' + symbol;
+            // NYSE Equities
+            else if (['ORCL', 'CRM', 'JPM', 'V', 'MA', 'BRK.B', 'BAC', 'GS', 'MS', 'WMT', 'HD', 'KO', 'PG', 'MCD', 'NKE', 'LLY', 'JNJ', 'UNH', 'ABBV', 'MRK', 'PFE', 'XOM', 'CVX', 'NEE', 'VST', 'GEV', 'HIMS', 'CVNA', 'RDDT', 'VRT', 'SPOT', 'IONQ', 'TPL', 'FIX', 'CAT', 'BA', 'LMT', 'GE', 'DIS', 'BABA', 'TSM', 'UBER', 'PLD', 'O', 'AMT', 'SPG', 'PSA', 'DLR', 'WELL', 'VICI'].includes(symbol)) tv = 'NYSE:' + symbol;
+            else if (category === 'stocks' || category === 'etf' || category === 'reit' || category === 'traditional_crypto') tv = 'NASDAQ:' + symbol;
 
             this.activeTvSymbol = tv;
             this.syncPrices();
@@ -610,47 +405,50 @@ function webTraderApp() {
         },
 
         syncPrices() {
-            const quote = this.rates[this.activeSymbol] || { price: 0, bid: 0, ask: 0 };
-            const current = quote.price || 0;
-            this.bidPrice = quote.bid || current;
-            this.askPrice = quote.ask || current;
-            if (this.orderMode === 'market') this.limitPrice = current;
+            const quote = this.lookupQuote(this.activeSymbol);
+            const current = (quote && quote.price > 0) ? quote.price : 0;
+            this.bidPrice = (quote && quote.bid > 0) ? quote.bid : current;
+            this.askPrice = (quote && quote.ask > 0) ? quote.ask : current;
+            if (this.orderMode === 'market' && current > 0) {
+                this.limitPrice = current;
+            }
         },
 
-        formatQuotePrice(val) {
+        formatQuotePrice(val, isFx) {
             const num = Number(val || 0);
-            if (num >= 1000) return num.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            if (!num) return '0.00';
+            if (isFx) return num >= 50 ? num.toFixed(2) : num.toFixed(4);
+            if (num >= 1000) return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             if (num >= 1) return num.toFixed(2);
-            if (num < 0.0001 && num > 0) return num.toFixed(8);
+            if (num < 0.001) return num.toFixed(8);
+            if (num < 0.05) return num.toFixed(6);
             return num.toFixed(4);
         },
 
         getPrice(symbol) {
-            const p = (this.rates[symbol] && this.rates[symbol].price) ? this.rates[symbol].price : (symbol.includes('BTC') ? 64820.50 : 1.0854);
-            return (p >= 10 ? '$' + Number(p).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : Number(p).toFixed(4));
+            const q = this.lookupQuote(symbol);
+            if (!q || !q.price) return '—';
+            const fx = this.isForexSymbol(symbol);
+            return (fx ? '' : '$') + this.formatQuotePrice(q.price, fx);
+        },
+
+        getChange24h(symbol) {
+            const q = this.lookupQuote(symbol);
+            return Number(q && q.change24h !== undefined ? q.change24h : 0);
         },
 
         fetchEventsAndSignals() {
-            fetch('/api/economic-calendar').then(r => r.json()).then(d => { if (d.success) this.economicEvents = d.events || []; }).catch(e => {});
-            fetch('/api/signals').then(r => r.json()).then(d => { if (d.success) this.quantSignals = d.signals || []; }).catch(e => {});
-        },
-
-        fetchCryptoSession() {
-            fetch('/api/crypto/session-data')
-                .then(r => r.json())
-                .then(d => {
-                    if (d.success && d.session) {
-                        this.cryptoData = d.session;
-                    }
-                }).catch(e => {});
+            fetch('/api/economic-calendar').then(r => r.json()).then(d => { if (d.success) this.economicEvents = d.events || []; }).catch(() => {});
+            fetch('/api/signals').then(r => r.json()).then(d => { if (d.success) this.quantSignals = d.signals || []; }).catch(() => {});
         },
 
         calculatePnL() {
             let total = 0;
             this.positions.forEach(pos => {
-                const symQuote = (this.rates[pos.symbol] && this.rates[pos.symbol].price) ? this.rates[pos.symbol].price : pos.open_price;
+                const q = this.lookupQuote(pos.symbol);
+                const symQuote = (q && q.price > 0) ? q.price : Number(pos.current_price || pos.open_price);
                 const diff = (pos.type === 'BUY') ? (symQuote - pos.open_price) : (pos.open_price - symQuote);
-                const multiplier = (pos.symbol.includes('EUR') || pos.symbol.includes('GBP') || pos.symbol.includes('AUD')) && !pos.symbol.includes('BTC') ? 100000 : 1;
+                const multiplier = this.isForexSymbol(pos.symbol) ? 100000 : 1;
                 const pnl = +(diff * pos.lot_size * multiplier).toFixed(2);
                 pos.profit_loss = pnl;
                 pos.current_price = symQuote;
@@ -661,6 +459,8 @@ function webTraderApp() {
         },
 
         async executeTrade() {
+            if (this.isSubmitting) return;
+            this.isSubmitting = true;
             this.executionSuccessMsg = '';
             this.executionErrorMsg = '';
             const price = (this.orderType === 'BUY') ? this.askPrice : this.bidPrice;
@@ -677,7 +477,7 @@ function webTraderApp() {
                         symbol: this.activeSymbol,
                         type: this.orderType,
                         lot_size: this.lotSize,
-                        open_price: price,
+                        leverage: this.activeLeverage,
                         order_execution: this.orderMode,
                         trigger_price: targetPrice,
                         take_profit: this.takeProfit || null,
@@ -687,22 +487,27 @@ function webTraderApp() {
                 const data = await res.json();
                 if (data && data.success) {
                     this.playChime('fill');
+                    const fillPrice = data.executionPrice || targetPrice;
+                    const fx = this.isForexSymbol(this.activeSymbol);
+                    const formattedFill = (fx ? '' : '$') + this.formatQuotePrice(fillPrice, fx);
                     if (isLimit) {
-                        this.executionSuccessMsg = `✓ Limit Order #${data.tradeId} placed: ${this.orderType} ${this.lotSize} ${this.activeSymbol} @ $${targetPrice.toLocaleString()}`;
+                        this.executionSuccessMsg = `Limit #${data.tradeId} placed: ${this.orderType} ${this.lotSize} ${this.activeSymbol} @ ${formattedFill}`;
                         this.activePositionsTab = 'pending';
                     } else {
-                        this.executionSuccessMsg = `✓ Filled #${data.tradeId}: ${this.orderType} ${this.lotSize} ${this.activeSymbol} @ $${price.toLocaleString()}`;
+                        this.executionSuccessMsg = `Filled #${data.tradeId}: ${this.orderType} ${this.lotSize} ${this.activeSymbol} @ ${formattedFill}`;
                         this.activePositionsTab = 'open';
                     }
                     this.syncServerState();
                     setTimeout(() => { this.executionSuccessMsg = ''; }, 5000);
                 } else {
                     this.playChime('error');
-                    this.executionErrorMsg = 'Execution failed: ' + ((data && data.error) ? data.error : 'Unknown error');
+                    this.executionErrorMsg = (data && data.error) ? data.error : 'Execution failed.';
                 }
             } catch (err) {
                 this.playChime('error');
                 this.executionErrorMsg = 'Network error during execution.';
+            } finally {
+                this.isSubmitting = false;
             }
         },
 
@@ -719,10 +524,10 @@ function webTraderApp() {
                 if (data && data.success) {
                     this.playChime('fill');
                     this.syncServerState();
-                    this.executionSuccessMsg = `✓ Bulk execution: ${data.count} position(s) closed. Net Realized: ${data.totalRealizedPnL >= 0 ? '+' : ''}$${Number(data.totalRealizedPnL).toFixed(2)}`;
+                    this.executionSuccessMsg = `Closed ${data.count} position(s). Net Realized: ${data.totalRealizedPnL >= 0 ? '+' : ''}$${Number(data.totalRealizedPnL).toFixed(2)}`;
                     setTimeout(() => { this.executionSuccessMsg = ''; }, 5000);
                 }
-            } catch(e) {}
+            } catch (e) {}
         },
 
         async cancelPendingOrder(id) {
@@ -736,30 +541,39 @@ function webTraderApp() {
                 const data = await res.json();
                 if (data && data.success) {
                     this.syncServerState();
-                    this.executionSuccessMsg = `✓ Pending Order #${id} cancelled.`;
+                    this.executionSuccessMsg = `Pending Order #${id} cancelled.`;
                     setTimeout(() => { this.executionSuccessMsg = ''; }, 4000);
                 }
-            } catch(e) {}
+            } catch (e) {}
         },
 
         async closeTrade(id) {
+            if (this.closingId === id) return;
+            this.closingId = id;
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '<%= csrfToken %>';
             try {
                 const res = await fetch('/api/trade/close', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        _token: token,
-                        trade_id: id,
-                        close_price: this.bidPrice
-                    })
+                    body: JSON.stringify({ _token: token, trade_id: id })
                 });
                 const data = await res.json();
                 if (data && data.success) {
+                    this.playChime('fill');
                     this.positions = this.positions.filter(p => p.id !== id);
+                    this.executionSuccessMsg = `Closed #${id}. Realized: ${data.realizedPnL >= 0 ? '+$' : '-$'}${Math.abs(Number(data.realizedPnL || 0)).toFixed(2)}`;
+                    setTimeout(() => { this.executionSuccessMsg = ''; }, 4000);
                     this.syncServerState();
+                } else {
+                    this.playChime('error');
+                    this.executionErrorMsg = (data && data.error) ? data.error : 'Failed to close position.';
                 }
-            } catch (err) {}
+            } catch (err) {
+                this.playChime('error');
+                this.executionErrorMsg = 'Network error closing position.';
+            } finally {
+                this.closingId = null;
+            }
         },
 
         async syncServerState() {
@@ -774,7 +588,7 @@ function webTraderApp() {
                     this.pendingOrders = data.pendingOrders || [];
                     if (Array.isArray(data.closedTrades)) this.closedTrades = data.closedTrades;
                     this.usedMargin = Number(data.usedMargin || 0);
-                    this.freeMargin = Number(data.freeMargin || data.equity);
+                    this.freeMargin = Number(data.freeMargin !== undefined ? data.freeMargin : data.equity);
                     this.marginLevelPercent = Number(data.marginLevelPercent || 9999);
                     if (data.sessionMetrics) {
                         this.sessionTodayPnL = data.sessionMetrics.todayPnL;
@@ -789,284 +603,179 @@ function webTraderApp() {
 }
 </script>
 
-<div x-data="webTraderApp()" x-init="initTrader()" class="bg-surface-base min-h-[calc(100vh-4rem)] flex flex-col font-sans">
-    
-    <!-- ============================================================================== -->
-    <!-- 1. GLOBAL MARKET SESSIONS HEADER RIBBON                                        -->
-    <!-- ============================================================================== -->
-    <div class="bg-surface-raised border-b border-surface-border px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs font-mono shadow-sm">
-        
-        <!-- Left: Global Clocks & Session Overlap -->
-        <div class="flex flex-wrap items-center gap-3 sm:gap-6">
-            
-            <!-- Execution Routing Status -->
-            <div class="flex items-center space-x-2">
-                <span class="w-2 h-2 rounded-full bg-gain"></span>
-                <span class="font-bold text-content-primary">Direct STP</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-gain/10 text-gain font-bold" x-text="serverPing + 'ms'"></span>
-            </div>
+<div x-data="webTraderApp()"
+     x-init="initTrader()"
+     @keydown.escape.window="calendarModal = false; signalsDrawer = false"
+     class="bg-surface-base min-h-[calc(100vh-3.5rem)] flex flex-col font-sans">
 
-            <div class="h-4 w-px bg-surface-border hidden sm:block"></div>
+    <!-- ====================================================================== -->
+    <!-- 1. COMPACT INSTITUTIONAL STATUS & SESSION RIBBON                       -->
+    <!-- ====================================================================== -->
+    <div class="bg-surface-raised border-b border-surface-border px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs">
 
-            <!-- Global Sessions Indicators -->
-            <div class="flex items-center space-x-3 text-[11px]">
-                <!-- Sydney -->
-                <div class="flex items-center space-x-1.5" :title="'Sydney (22:00 - 07:00 GMT)'">
-                    <span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('sydney') ? 'bg-gain' : 'bg-content-tertiary'"></span>
-                    <span :class="isSessionOpen('sydney') ? 'font-bold text-content-primary' : 'text-content-tertiary'">SYD</span>
-                </div>
-
-                <!-- Tokyo -->
-                <div class="flex items-center space-x-1.5" :title="'Tokyo (00:00 - 09:00 GMT)'">
-                    <span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('tokyo') ? 'bg-gain' : 'bg-content-tertiary'"></span>
-                    <span :class="isSessionOpen('tokyo') ? 'font-bold text-content-primary' : 'text-content-tertiary'">TYO</span>
-                </div>
-
-                <!-- London -->
-                <div class="flex items-center space-x-1.5" :title="'London (08:00 - 17:00 GMT)'">
-                    <span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('london') ? 'bg-gain' : 'bg-content-tertiary'"></span>
-                    <span :class="isSessionOpen('london') ? 'font-bold text-content-primary' : 'text-content-tertiary'">LON</span>
-                </div>
-
-                <!-- New York -->
-                <div class="flex items-center space-x-1.5" :title="'New York (13:00 - 22:00 GMT)'">
-                    <span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('newyork') ? 'bg-gain' : 'bg-content-tertiary'"></span>
-                    <span :class="isSessionOpen('newyork') ? 'font-bold text-content-primary' : 'text-content-tertiary'">NYC</span>
-                </div>
-            </div>
-
-            <!-- Overlap Pill -->
-            <span class="hidden md:inline-block px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold" x-text="activeOverlap"></span>
-        </div>
-
-        <!-- Quick Tools: Economic Calendar, AI Signals & Sound Toggle -->
-            <div class="flex items-center space-x-2">
-                <button type="button" @click="soundEnabled = !soundEnabled; localStorage.setItem('wt_sound_enabled', soundEnabled)" 
-                        :class="soundEnabled ? 'bg-primary/10 text-primary border-primary/30' : 'bg-surface-overlay text-content-tertiary border-surface-border'"
-                        class="px-2.5 py-1 rounded-lg border font-bold text-[11px] transition flex items-center space-x-1"
-                        :title="soundEnabled ? 'Acoustic execution sound ON' : 'Acoustic sound muted'">
-                    <span x-text="soundEnabled ? '🔊 Sound' : '🔇 Muted'"></span>
+        <!-- Left: Market Mode Switcher + Ping + Sessions -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-4">
+            <div class="flex items-center p-0.5 bg-surface-overlay rounded-xl border border-surface-border">
+                <button type="button"
+                        @click="setSessionMode('crypto')"
+                        :class="sessionMode === 'crypto' ? 'bg-primary text-white shadow-sm font-semibold' : 'text-content-secondary hover:text-content-primary'"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition flex items-center space-x-1.5 cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg>
+                    <span>Crypto 24/7</span>
                 </button>
-                <button type="button" @click="signalsDrawer = true" class="px-2.5 py-1 rounded-lg bg-gain/10 hover:bg-gain/20 text-gain border border-gain/30 font-bold text-[11px] transition flex items-center space-x-1">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg> AI Signals</span>
-                </button>
-                <button type="button" @click="calendarModal = true" class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 font-bold text-[11px] transition flex items-center space-x-1">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg> Calendar</span>
+                <button type="button"
+                        @click="setSessionMode('traditional')"
+                        :class="sessionMode === 'traditional' ? 'bg-primary text-white shadow-sm font-semibold' : 'text-content-secondary hover:text-content-primary'"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition flex items-center space-x-1.5 cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+                    <span>Traditional</span>
                 </button>
             </div>
 
-        <!-- Right: UTC Clock & Account Balance Strip -->
-        <div class="flex items-center space-x-5 text-xs">
-            <span class="text-content-secondary font-bold" x-text="utcTime"></span>
-            
-            <div class="hidden lg:flex items-center space-x-4">
-                <div>
-                    <span class="text-content-secondary">Balance:</span>
-                    <strong class="text-content-primary" x-text="'$' + liveBalance.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></strong>
-                </div>
-                <div>
-                    <span class="text-content-secondary">Equity:</span>
-                    <strong class="text-primary" x-text="'$' + liveEquity.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></strong>
-                </div>
-                <div>
-                    <span class="text-content-secondary">Floating P&L:</span>
-                    <strong :class="livePnL >= 0 ? 'text-gain' : 'text-loss'" x-text="(livePnL >= 0 ? '+' : '') + '$' + livePnL.toFixed(2)"></strong>
-                </div>
-                <div>
-                    <span class="text-content-secondary">Free Margin:</span>
-                    <strong class="text-content-primary" x-text="'$' + freeMargin.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></strong>
-                </div>
-                <div class="flex items-center space-x-1.5">
-                    <span class="text-content-secondary">Margin Level:</span>
-                    <span class="px-2 py-0.5 rounded-full font-bold text-[10px]" :class="marginLevelPercent > 200 ? 'bg-gain/15 text-gain' : (marginLevelPercent >= 100 ? 'bg-warning/15 text-warning' : 'bg-loss/15 text-loss')" x-text="marginLevelPercent > 5000 ? '>999%' : marginLevelPercent.toFixed(1) + '%'"></span>
-                </div>
+            <div class="hidden sm:flex items-center space-x-2 font-mono text-[11px]">
+                <span class="w-1.5 h-1.5 rounded-full bg-gain"></span>
+                <span class="font-semibold text-content-primary">Live Quotes</span>
+                <span x-show="serverPing > 0" class="px-1.5 py-0.5 rounded bg-gain/10 text-gain font-semibold text-[10px]" x-text="serverPing + 'ms'"></span>
+            </div>
+
+            <div class="hidden xl:flex items-center space-x-2.5 font-mono text-[10px] text-content-tertiary">
+                <span class="flex items-center space-x-1" title="Sydney (22:00 - 07:00 UTC)"><span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('sydney') ? 'bg-gain' : 'bg-content-tertiary/40'"></span><span :class="isSessionOpen('sydney') ? 'text-content-primary font-semibold' : ''">SYD</span></span>
+                <span class="flex items-center space-x-1" title="Tokyo (00:00 - 09:00 UTC)"><span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('tokyo') ? 'bg-gain' : 'bg-content-tertiary/40'"></span><span :class="isSessionOpen('tokyo') ? 'text-content-primary font-semibold' : ''">TYO</span></span>
+                <span class="flex items-center space-x-1" title="London (08:00 - 17:00 UTC)"><span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('london') ? 'bg-gain' : 'bg-content-tertiary/40'"></span><span :class="isSessionOpen('london') ? 'text-content-primary font-semibold' : ''">LON</span></span>
+                <span class="flex items-center space-x-1" title="New York (13:00 - 22:00 UTC)"><span class="w-1.5 h-1.5 rounded-full" :class="isSessionOpen('newyork') ? 'bg-gain' : 'bg-content-tertiary/40'"></span><span :class="isSessionOpen('newyork') ? 'text-content-primary font-semibold' : ''">NYC</span></span>
+                <span class="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold" x-text="activeOverlap"></span>
             </div>
         </div>
 
-    </div>
+        <!-- Center/Right: Account Telemetry Strip + Compact Desk Tools -->
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4 font-mono">
+            <div class="hidden md:flex items-center space-x-4 text-[11px]">
+                <div><span class="text-content-tertiary">Bal:</span> <strong class="text-content-primary tabular-nums" x-text="'$' + liveBalance.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></strong></div>
+                <div><span class="text-content-tertiary">Eq:</span> <strong class="text-primary tabular-nums" x-text="'$' + liveEquity.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></strong></div>
+                <div><span class="text-content-tertiary">P&amp;L:</span> <strong class="tabular-nums" :class="livePnL >= 0 ? 'text-gain' : 'text-loss'" x-text="(livePnL >= 0 ? '+$' : '-$') + Math.abs(livePnL).toFixed(2)"></strong></div>
+                <div><span class="text-content-tertiary">Free:</span> <strong class="text-content-primary tabular-nums" x-text="'$' + freeMargin.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></strong></div>
+                <span class="px-1.5 py-0.5 rounded-md font-semibold text-[10px]" :class="marginLevelPercent > 200 ? 'bg-gain/15 text-gain' : (marginLevelPercent >= 100 ? 'bg-warning/15 text-warning' : 'bg-loss/15 text-loss')" x-text="marginLevelPercent > 5000 ? '>999%' : marginLevelPercent.toFixed(1) + '%'"></span>
+            </div>
 
-    <!-- ============================================================================== -->
-    <!-- ============================================================================== -->
-    <!-- CRYPTO 24/7 SESSION & ON-CHAIN INTELLIGENCE BANNER                             -->
-    <!-- ============================================================================== -->
-    <div class="bg-surface-raised border-b border-surface-border px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-        
-        <!-- Left: Session Mode Switcher & Liquidity Waves -->
-        <div class="flex flex-wrap items-center gap-3">
-            
-            <!-- Switcher Tabs (Aligned with Snapshots) -->
-            <div class="flex items-center p-1 bg-surface-overlay rounded-2xl border border-surface-border shadow-inner">
-                <button type="button" 
-                        @click="setSessionMode('crypto')" 
-                        :class="sessionMode === 'crypto' ? 'bg-primary text-white shadow-md font-extrabold' : 'text-content-secondary hover:text-content-primary'" 
-                        class="px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wider transition flex items-center space-x-1.5">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg> CRYPTO 24/7 SESSION</span>
+            <div class="flex items-center space-x-1.5">
+                <span class="text-[11px] text-content-tertiary hidden sm:inline mr-1" x-text="utcTime"></span>
+                <button type="button"
+                        @click="soundEnabled = !soundEnabled; try { localStorage.setItem('wt_sound_enabled', soundEnabled); } catch(e){}"
+                        :aria-label="soundEnabled ? 'Mute execution sound' : 'Enable execution sound'"
+                        :title="soundEnabled ? 'Sound ON' : 'Sound Muted'"
+                        :class="soundEnabled ? 'bg-primary/10 text-primary border-primary/25' : 'bg-surface-overlay text-content-tertiary border-surface-border'"
+                        class="p-1.5 rounded-lg border transition cursor-pointer">
+                    <svg x-show="soundEnabled" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/>
+                    </svg>
+                    <svg x-show="!soundEnabled" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/>
+                    </svg>
                 </button>
-                <button type="button" 
-                        @click="setSessionMode('traditional')" 
-                        :class="sessionMode === 'traditional' ? 'bg-primary text-white shadow-md font-extrabold' : 'text-content-secondary hover:text-content-primary'" 
-                        class="px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono tracking-wider transition flex items-center space-x-1.5">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg> TRADITIONAL MARKETS</span>
+                <button type="button" @click="signalsDrawer = true" class="px-2.5 py-1 rounded-lg bg-gain/10 hover:bg-gain/20 text-gain border border-gain/25 font-semibold text-[11px] transition flex items-center space-x-1 cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+                    <span>Signals</span>
+                </button>
+                <button type="button" @click="calendarModal = true" class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 font-semibold text-[11px] transition flex items-center space-x-1 cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg>
+                    <span>Calendar</span>
                 </button>
             </div>
-
-            <!-- Crypto Liquidity Waves (When Crypto Mode Active) -->
-            <template x-if="sessionMode === 'crypto' && cryptoData">
-                <div class="flex items-center space-x-2 text-[10px]">
-                    <span class="text-content-tertiary">Waves:</span>
-                    <span class="px-2 py-0.5 rounded font-bold" :class="cryptoData.phases.apac.isOpen ? 'bg-gain/15 text-gain border border-gain/30' : 'bg-surface-overlay text-content-tertiary'">APAC</span>
-                    <span class="px-2 py-0.5 rounded font-bold" :class="cryptoData.phases.eu.isOpen ? 'bg-gain/15 text-gain border border-gain/30' : 'bg-surface-overlay text-content-tertiary'">EU</span>
-                    <span class="px-2 py-0.5 rounded font-bold" :class="cryptoData.phases.us.isOpen ? 'bg-gain/15 text-gain border border-gain/30' : 'bg-surface-overlay text-content-tertiary'">US/CME</span>
-                    <span class="px-2 py-0.5 rounded font-bold" :class="cryptoData.phases.pacific.isOpen ? 'bg-gain/15 text-gain border border-gain/30' : 'bg-surface-overlay text-content-tertiary'">GLOBAL</span>
-                </div>
-            </template>
-        </div>
-
-        <!-- Right: On-Chain Intelligence Metrics (Fear & Greed, Gas, Funding) -->
-        <template x-if="sessionMode === 'crypto' && cryptoData">
-            <div class="flex flex-wrap items-center gap-4 text-[11px]">
-                
-                <!-- Fear & Greed -->
-                <div class="flex items-center space-x-1.5" title="Crypto Market Sentiment">
-                    <span class="text-content-tertiary">Sentiment:</span>
-                    <span class="px-2 py-0.5 rounded-full bg-gain/15 text-gain font-bold font-mono" x-text="cryptoData.onChain.fearAndGreedScore + ' (' + cryptoData.onChain.fearAndGreedSentiment + ')'"></span>
-                </div>
-
-                <!-- BTC Dominance -->
-                <div class="hidden sm:flex items-center space-x-1.5" title="Bitcoin Market Dominance">
-                    <span class="text-content-tertiary">BTC.D:</span>
-                    <strong class="text-primary" x-text="cryptoData.onChain.btcDominance"></strong>
-                </div>
-
-                <!-- ETH Gas -->
-                <div class="hidden md:flex items-center space-x-1.5" title="Ethereum Mainnet Base Fee">
-                    <span class="text-content-tertiary">Gas:</span>
-                    <span class="text-gain font-bold" x-text="cryptoData.onChain.ethGasGwei + ' Gwei'"></span>
-                </div>
-
-                <!-- Funding Countdown -->
-                <div class="flex items-center space-x-1.5">
-                    <span class="text-content-tertiary">Funding:</span>
-                    <span class="text-primary font-bold" x-text="cryptoData.onChain.fundingRate"></span>
-                    <span class="text-content-tertiary text-[10px]" x-text="'(' + cryptoData.onChain.fundingCountdown + ')'"></span>
-                </div>
-
-            </div>
-        </template>
-
-    </div>
-
-    <!-- 2. DAILY SESSION PERFORMANCE JOURNAL (MT5/cTrader Style)                       -->
-    <!-- ============================================================================== -->
-    <div class="bg-surface-raised/80 border-b border-surface-border px-4 py-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-        <div class="flex items-center space-x-2">
-            <span class="text-content-tertiary">Session P&L:</span>
-            <strong :class="sessionTodayPnL >= 0 ? 'text-gain' : 'text-loss'" x-text="(sessionTodayPnL >= 0 ? '+' : '') + '$' + Number(sessionTodayPnL).toFixed(2)"></strong>
-        </div>
-        <div class="flex items-center space-x-2">
-            <span class="text-content-tertiary">Win Rate:</span>
-            <strong class="text-primary" x-text="sessionWinRate + '%'"></strong>
-        </div>
-        <div class="flex items-center space-x-2">
-            <span class="text-content-tertiary">Session Trades:</span>
-            <strong class="text-content-primary" x-text="sessionTradesCount + ' Orders'"></strong>
-        </div>
-        <div class="flex items-center space-x-2">
-            <span class="text-content-tertiary">Session Traded Volume:</span>
-            <strong class="text-[#D4A038]" x-text="sessionVolume + ' Lots'"></strong>
         </div>
     </div>
 
-    <!-- ============================================================================== -->
-    <!-- 3. MAIN TRADING TERMINAL WORKSTATION                                           -->
-    <!-- ============================================================================== -->
+    <!-- ====================================================================== -->
+    <!-- 2. MAIN TRADING TERMINAL WORKSTATION                                   -->
+    <!-- ====================================================================== -->
     <div class="flex-grow grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-        
-        <!-- Left: Market Watch Column (2 cols) - Aligned to Active Session -->
-        <div class="lg:col-span-2 bg-surface-raised border-b lg:border-b-0 lg:border-r border-surface-border flex flex-col h-full overflow-y-auto max-h-[260px] lg:max-h-[780px]">
-            
-            <!-- Market Watch Header Ribbon -->
-            <div class="p-3 border-b border-surface-border bg-surface-base/50 space-y-2.5">
+
+        <!-- Left: Market Watch Column (2 cols) -->
+        <div class="lg:col-span-2 bg-surface-raised border-b lg:border-b-0 lg:border-r border-surface-border flex flex-col max-h-[300px] lg:max-h-[760px]">
+            <div class="p-3 border-b border-surface-border bg-surface-base/40 space-y-2.5 shrink-0">
                 <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-1.5">
-                        <span x-text="sessionMode === 'crypto' ? '🪙' : '🌐'"></span>
-                        <span class="text-xs font-bold uppercase text-content-primary" x-text="sessionMode === 'crypto' ? 'Crypto Markets' : 'Traditional Markets'"></span>
+                    <div class="flex items-center space-x-1.5 text-primary">
+                        <svg x-show="sessionMode === 'crypto'" class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg>
+                        <svg x-show="sessionMode !== 'crypto'" class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-content-primary" x-text="sessionMode === 'crypto' ? 'Crypto Watch' : 'Global Assets'"></span>
                     </div>
-                    <span class="text-[10px] text-content-secondary font-mono px-2 py-0.5 rounded bg-surface-overlay border border-surface-border font-bold" x-text="filteredMarketList.length + ' Pairs'"></span>
+                    <span class="text-[10px] text-content-secondary font-mono px-1.5 py-0.5 rounded bg-surface-overlay border border-surface-border font-semibold" x-text="filteredMarketList.length"></span>
                 </div>
 
-                <!-- Sub-Category Filter Pills aligned to Active Session -->
-                <!-- Crypto Session Sub-Pills -->
+                <!-- Crypto Filter Pills -->
                 <template x-if="sessionMode === 'crypto'">
-                    <div class="grid grid-cols-5 gap-1 text-[8.5px] font-mono font-bold text-center">
-                        <button type="button" @click="cryptoSubFilter = 'all'" :class="cryptoSubFilter === 'all' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">ALL</button>
-                        <button type="button" @click="cryptoSubFilter = 'top'" :class="cryptoSubFilter === 'top' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">TOP</button>
-                        <button type="button" @click="cryptoSubFilter = 'ai'" :class="cryptoSubFilter === 'ai' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">AI</button>
-                        <button type="button" @click="cryptoSubFilter = 'defi'" :class="cryptoSubFilter === 'defi' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">DEFI</button>
-                        <button type="button" @click="cryptoSubFilter = 'meme'" :class="cryptoSubFilter === 'meme' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">MEME</button>
+                    <div class="flex flex-wrap gap-1 text-[10px] font-mono font-semibold">
+                        <button type="button" @click="cryptoSubFilter = 'all'" :class="cryptoSubFilter === 'all' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">ALL</button>
+                        <button type="button" @click="cryptoSubFilter = 'top'" :class="cryptoSubFilter === 'top' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">TOP</button>
+                        <button type="button" @click="cryptoSubFilter = 'ai'" :class="cryptoSubFilter === 'ai' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">AI</button>
+                        <button type="button" @click="cryptoSubFilter = 'defi'" :class="cryptoSubFilter === 'defi' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">DEFI</button>
+                        <button type="button" @click="cryptoSubFilter = 'meme'" :class="cryptoSubFilter === 'meme' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">MEME</button>
                     </div>
                 </template>
 
-                <!-- Traditional Markets Sub-Pills (Includes Crypto ETFs/Stocks) -->
+                <!-- Traditional Filter Pills (Wrapped for Clean Readability) -->
                 <template x-if="sessionMode === 'traditional'">
-                    <div class="grid grid-cols-7 gap-1 text-[8px] font-mono font-bold text-center">
-                        <button type="button" @click="tradSubFilter = 'all'" :class="tradSubFilter === 'all' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">ALL</button>
-                        <button type="button" @click="tradSubFilter = 'etf'" :class="tradSubFilter === 'etf' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">ETFS</button>
-                        <button type="button" @click="tradSubFilter = 'stocks'" :class="tradSubFilter === 'stocks' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">STOCKS</button>
-                        <button type="button" @click="tradSubFilter = 'crypto'" :class="tradSubFilter === 'crypto' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">CRYPTO</button>
-                        <button type="button" @click="tradSubFilter = 'forex'" :class="tradSubFilter === 'forex' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">FX</button>
-                        <button type="button" @click="tradSubFilter = 'commodities'" :class="tradSubFilter === 'commodities' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">METALS</button>
-                        <button type="button" @click="tradSubFilter = 'indices'" :class="tradSubFilter === 'indices' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">INDEX</button>
+                    <div class="flex flex-wrap gap-1 text-[10px] font-mono font-semibold">
+                        <button type="button" @click="tradSubFilter = 'all'" :class="tradSubFilter === 'all' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">ALL</button>
+                        <button type="button" @click="tradSubFilter = 'etf'" :class="tradSubFilter === 'etf' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">ETFS</button>
+                        <button type="button" @click="tradSubFilter = 'stocks'" :class="tradSubFilter === 'stocks' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">STOCKS</button>
+                        <button type="button" @click="tradSubFilter = 'crypto'" :class="tradSubFilter === 'crypto' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">CRYPTO ETF</button>
+                        <button type="button" @click="tradSubFilter = 'forex'" :class="tradSubFilter === 'forex' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">FX</button>
+                        <button type="button" @click="tradSubFilter = 'commodities'" :class="tradSubFilter === 'commodities' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">METALS</button>
+                        <button type="button" @click="tradSubFilter = 'indices'" :class="tradSubFilter === 'indices' ? 'bg-primary text-white' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-2 py-0.5 rounded-md transition">INDEX</button>
                     </div>
                 </template>
 
                 <!-- Search Input -->
                 <div class="relative">
-                    <input type="text" x-model="searchMkt" :placeholder="sessionMode === 'crypto' ? 'Search crypto (BTC, SOL, TAO...)' : 'Search assets (EUR, XAU, US30...)'" class="w-full bg-surface-overlay border border-surface-border focus:border-primary text-content-primary text-[11px] rounded-lg pl-6 pr-2 py-1 outline-none font-mono" />
-                    <span class="absolute left-2 top-1 text-[10px] text-content-tertiary"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></span>
+                    <input type="text"
+                           x-model="searchMkt"
+                           aria-label="Filter instruments"
+                           :placeholder="sessionMode === 'crypto' ? 'Filter crypto (BTC, SOL, TAO...)' : 'Filter assets (EUR, AAPL, XAU...)'"
+                           class="w-full bg-surface-overlay border border-surface-border focus:border-primary text-content-primary text-[11px] rounded-lg pl-7 pr-2 py-1 outline-none font-mono" />
+                    <span class="absolute left-2 top-1.5 text-content-tertiary pointer-events-none">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+                    </span>
                 </div>
             </div>
 
             <!-- Instrument List -->
-            <div class="divide-y divide-surface-border overflow-y-auto">
+            <div class="divide-y divide-surface-border overflow-y-auto flex-1">
                 <template x-for="m in filteredMarketList" :key="m.symbol">
-                    <button type="button" 
+                    <button type="button"
                             @click="selectSymbol(m.symbol, m.spread)"
-                            :class="activeSymbol === m.symbol ? 'bg-primary/10 border-l-4 border-primary' : 'hover:bg-surface-overlay'"
-                            class="w-full text-left p-2.5 transition flex items-center justify-between">
-                        <div class="flex items-center space-x-2.5 min-w-0">
+                            :class="activeSymbol === m.symbol ? 'bg-primary/10 border-l-[3px] border-primary' : 'hover:bg-surface-overlay'"
+                            class="w-full text-left px-2.5 py-2 transition flex items-center justify-between cursor-pointer">
+                        <div class="flex items-center space-x-2 min-w-0">
                             <span class="shrink-0" x-html="getInstrumentLogo(m.symbol, m.category, 'w-6 h-6')"></span>
                             <div class="min-w-0">
                                 <div class="flex items-center space-x-1.5">
                                     <span class="font-bold text-xs text-content-primary block truncate" x-text="m.symbol"></span>
-                                    <span class="w-1.5 h-1.5 rounded-full bg-gain shrink-0"></span>
+                                    <span x-show="lookupQuote(m.symbol)?.isLive" class="w-1.5 h-1.5 rounded-full bg-gain shrink-0" title="Live Feed"></span>
                                 </div>
-                                <span class="text-[10px] text-content-tertiary capitalize truncate max-w-[100px] block" x-text="m.name"></span>
+                                <span class="text-[10px] text-content-tertiary truncate max-w-[95px] block" x-text="m.name"></span>
                             </div>
                         </div>
                         <div class="text-right font-mono text-xs shrink-0 ml-2">
-                            <span class="font-semibold block transition-colors duration-200" 
-                                  :class="rates[m.symbol]?.direction === 'down' ? 'text-loss' : 'text-gain'" 
-                                  x-text="getPrice(m.symbol)"></span>
-                            <span class="text-[10px] text-content-tertiary" x-text="m.spread + ' pips'"></span>
+                            <span class="font-semibold block tabular-nums text-content-primary" x-text="getPrice(m.symbol)"></span>
+                            <span class="text-[10px] font-semibold tabular-nums"
+                                  :class="getChange24h(m.symbol) >= 0 ? 'text-gain' : 'text-loss'"
+                                  x-text="(getChange24h(m.symbol) >= 0 ? '+' : '') + getChange24h(m.symbol).toFixed(2) + '%'"></span>
                         </div>
                     </button>
                 </template>
                 <template x-if="filteredMarketList.length === 0">
                     <div class="p-5 text-center text-content-tertiary text-xs">
-                        No instruments matching active session filter.
+                        No instruments matching active filter.
                     </div>
                 </template>
             </div>
         </div>
 
         <!-- Middle: Interactive Pro Chart Area (7 cols) -->
-        <div class="lg:col-span-7 bg-surface-base flex flex-col min-h-[480px] lg:h-auto border-r border-surface-border relative">
-            
-            <!-- Institutional Timeframe & Day Range Toolbar -->
+        <div class="lg:col-span-7 bg-surface-base flex flex-col min-h-[500px] lg:h-auto lg:border-r border-surface-border relative">
+
+            <!-- Timeframe & Live 24h Day Range Toolbar -->
             <div class="bg-surface-raised px-3 py-2 border-b border-surface-border flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono text-content-secondary">
-                
-                <!-- Quick Timeframe Bar -->
                 <div class="flex items-center space-x-1 bg-surface-overlay p-0.5 rounded-xl border border-surface-border">
                     <button type="button" @click="setChartTimeframe('1')" :class="chartInterval === '1' ? 'bg-primary text-white font-bold shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="px-2 py-0.5 rounded-lg text-[10px] transition">1m</button>
                     <button type="button" @click="setChartTimeframe('5')" :class="chartInterval === '5' ? 'bg-primary text-white font-bold shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="px-2 py-0.5 rounded-lg text-[10px] transition">5m</button>
@@ -1077,34 +786,33 @@ function webTraderApp() {
                     <button type="button" @click="setChartTimeframe('W')" :class="chartInterval === 'W' ? 'bg-primary text-white font-bold shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="px-2 py-0.5 rounded-lg text-[10px] transition">1W</button>
                 </div>
 
-                <!-- Session Day High / Day Low Range Bar -->
+                <!-- Live 24h High / Low Range Bar -->
                 <div class="flex items-center space-x-2">
-                    <span>24h Range:</span>
-                    <span class="text-loss font-bold" x-text="'L: $' + Number(rates[activeSymbol]?.low || 63980).toLocaleString()"></span>
+                    <span class="text-content-tertiary">24h:</span>
+                    <span class="text-loss font-bold tabular-nums" x-text="'L: ' + (isForexSymbol(activeSymbol) ? '' : '$') + formatQuotePrice(lookupQuote(activeSymbol)?.low || lookupQuote(activeSymbol)?.price || 0, isForexSymbol(activeSymbol))"></span>
                     <div class="w-20 sm:w-28 h-1.5 bg-surface-border rounded-full relative overflow-hidden">
                         <div class="h-full bg-primary rounded-full transition-all duration-300" :style="'width: ' + sessionDayRangePercent + '%'"></div>
                     </div>
-                    <span class="text-gain font-bold" x-text="'H: $' + Number(rates[activeSymbol]?.high || 65450).toLocaleString()"></span>
+                    <span class="text-gain font-bold tabular-nums" x-text="'H: ' + (isForexSymbol(activeSymbol) ? '' : '$') + formatQuotePrice(lookupQuote(activeSymbol)?.high || lookupQuote(activeSymbol)?.price || 0, isForexSymbol(activeSymbol))"></span>
                 </div>
             </div>
 
-            <!-- Pro TradingView Interactive Chart Container with Auto-Mount -->
-            <div id="tv_chart_container" class="w-full h-full min-h-[340px] sm:min-h-[540px] flex-grow bg-surface-raised relative">
-                <!-- Loading State / Fallback -->
+            <!-- TradingView Chart Container -->
+            <div id="tv_chart_container" class="w-full h-full min-h-[380px] sm:min-h-[580px] flex-grow bg-surface-raised relative">
                 <div class="absolute inset-0 flex flex-col items-center justify-center bg-surface-base/80 z-0">
                     <div class="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-2"></div>
-                    <span class="text-xs font-mono text-content-secondary">Connecting to STP Liquidity Feed...</span>
+                    <span class="text-xs font-mono text-content-secondary">Loading Live Market Chart...</span>
                 </div>
             </div>
         </div>
 
-        <!-- Right: Order Ticket & Execution Desk (3 cols) -->
-        <div class="lg:col-span-3 bg-surface-raised p-5 flex flex-col justify-between space-y-6 overflow-y-auto">
+        <!-- Right: Order Execution Ticket (3 cols) -->
+        <div class="lg:col-span-3 bg-surface-raised p-4 sm:p-5 flex flex-col justify-between space-y-5 overflow-y-auto">
             <div class="space-y-4">
                 <div class="border-b border-surface-border pb-3 flex items-center justify-between">
                     <div>
                         <h2 class="font-bold text-sm font-serif text-content-primary">Order Execution Ticket</h2>
-                        <span class="text-[10px] text-content-secondary font-mono">1:100 Leverage STP</span>
+                        <span class="text-[10px] text-content-secondary font-mono" x-text="isCryptoActive ? (cryptoLeverage + 'x Cross Margin') : '1:100 Institutional Margin'"></span>
                     </div>
                     <div class="flex items-center space-x-1.5">
                         <span class="shrink-0" x-html="getInstrumentLogo(activeSymbol, '', 'w-5 h-5')"></span>
@@ -1112,63 +820,63 @@ function webTraderApp() {
                     </div>
                 </div>
 
-                <!-- Order Mode Tabs: Market vs Limit -->
+                <!-- Market vs Limit Mode -->
                 <div class="grid grid-cols-2 gap-1.5 p-1 bg-surface-overlay rounded-xl border border-surface-border text-xs font-bold font-mono">
-                    <button type="button" @click="orderMode = 'market'" :class="orderMode === 'market' ? 'bg-primary text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="py-1.5 rounded-lg transition">
-                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Market Order
+                    <button type="button" @click="orderMode = 'market'" :class="orderMode === 'market' ? 'bg-primary text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="py-1.5 rounded-lg transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 inline-block shrink-0 align-[-0.18em] mr-1" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Market
                     </button>
-                    <button type="button" @click="orderMode = 'limit'" :class="orderMode === 'limit' ? 'bg-primary text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="py-1.5 rounded-lg transition">
-                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Limit Order
+                    <button type="button" @click="orderMode = 'limit'" :class="orderMode === 'limit' ? 'bg-primary text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'" class="py-1.5 rounded-lg transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 inline-block shrink-0 align-[-0.18em] mr-1" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Limit
                     </button>
                 </div>
 
-                <!-- Limit Trigger Price Input (When Limit Mode Active) -->
-                <div x-show="orderMode === 'limit'" class="space-y-1 text-xs p-3 bg-primary/5 rounded-xl border border-primary/20">
+                <!-- Limit Trigger Price Input -->
+                <div x-show="orderMode === 'limit'" class="space-y-1.5 text-xs p-3 bg-primary/5 rounded-xl border border-primary/20" x-cloak>
                     <label class="flex items-center justify-between uppercase font-semibold text-primary font-mono text-[11px]">
-                        <span>Target Trigger Price ($)</span>
-                        <span class="text-content-tertiary">Entry Trigger</span>
+                        <span>Trigger Price</span>
+                        <span class="text-content-tertiary">Entry Limit</span>
                     </label>
                     <div class="flex items-center space-x-2">
-                        <button type="button" @click="limitPrice = +(parseFloat(limitPrice) * 0.995).toFixed(activeSymbol.includes('USD') && !activeSymbol.includes('BTC') ? 4 : 2)" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-2.5 py-1.5 rounded-lg font-bold font-mono text-xs">-0.5%</button>
-                        <input type="number" step="any" x-model="limitPrice" class="w-full text-center bg-white border border-primary/40 focus:border-primary text-content-primary rounded-lg py-1.5 font-mono font-bold outline-none text-xs" />
-                        <button type="button" @click="limitPrice = +(parseFloat(limitPrice) * 1.005).toFixed(activeSymbol.includes('USD') && !activeSymbol.includes('BTC') ? 4 : 2)" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-2.5 py-1.5 rounded-lg font-bold font-mono text-xs">+0.5%</button>
+                        <button type="button" @click="limitPrice = +(parseFloat(limitPrice || 0) * 0.995).toFixed(isForexSymbol(activeSymbol) ? 4 : (limitPrice < 1 ? 6 : 2))" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-2.5 py-1.5 rounded-lg font-bold font-mono text-xs">-0.5%</button>
+                        <input type="number" step="any" x-model="limitPrice" class="w-full text-center bg-surface-base dark:bg-[#111215] border border-primary/40 focus:border-primary text-content-primary rounded-lg py-1.5 font-mono font-bold outline-none text-xs" />
+                        <button type="button" @click="limitPrice = +(parseFloat(limitPrice || 0) * 1.005).toFixed(isForexSymbol(activeSymbol) ? 4 : (limitPrice < 1 ? 6 : 2))" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-2.5 py-1.5 rounded-lg font-bold font-mono text-xs">+0.5%</button>
                     </div>
                 </div>
 
-                <!-- Execution Alert Badges -->
-                <div x-show="executionSuccessMsg" class="p-3 bg-gain/15 border border-gain/30 text-gain rounded-xl text-xs font-mono font-bold" x-text="executionSuccessMsg" x-cloak></div>
-                <div x-show="executionErrorMsg" class="p-3 bg-loss/15 border border-loss/30 text-loss rounded-xl text-xs font-mono font-bold" x-text="executionErrorMsg" x-cloak></div>
+                <!-- Execution Feedback Banners -->
+                <div x-show="executionSuccessMsg" class="p-3 bg-gain/15 border border-gain/30 text-gain rounded-xl text-xs font-mono font-semibold" x-text="executionSuccessMsg" x-cloak></div>
+                <div x-show="executionErrorMsg" class="p-3 bg-loss/15 border border-loss/30 text-loss rounded-xl text-xs font-mono font-semibold" x-text="executionErrorMsg" x-cloak></div>
 
-                <!-- Buy / Sell Mode Tabs -->
+                <!-- Buy / Sell Quote Buttons -->
                 <div class="grid grid-cols-2 gap-2">
-                    <button type="button" 
-                            @click="orderType = 'BUY'" 
+                    <button type="button"
+                            @click="orderType = 'BUY'"
                             :class="orderType === 'BUY' ? 'bg-gain text-white shadow-lg shadow-gain/20' : 'bg-surface-overlay text-gain border border-gain/30'"
-                            class="py-3 rounded-xl font-bold text-xs uppercase transition flex flex-col items-center">
+                            class="py-3 rounded-xl font-bold text-xs uppercase transition flex flex-col items-center cursor-pointer">
                         <span>BUY / LONG</span>
-                        <span class="text-[11px] font-mono" x-text="'$' + formatQuotePrice(askPrice)"></span>
+                        <span class="text-[11px] font-mono tabular-nums" x-text="(isForexSymbol(activeSymbol) ? '' : '$') + formatQuotePrice(askPrice, isForexSymbol(activeSymbol))"></span>
                     </button>
 
-                    <button type="button" 
-                            @click="orderType = 'SELL'" 
+                    <button type="button"
+                            @click="orderType = 'SELL'"
                             :class="orderType === 'SELL' ? 'bg-loss text-white shadow-lg shadow-loss/20' : 'bg-surface-overlay text-loss border border-loss/30'"
-                            class="py-3 rounded-xl font-bold text-xs uppercase transition flex flex-col items-center">
+                            class="py-3 rounded-xl font-bold text-xs uppercase transition flex flex-col items-center cursor-pointer">
                         <span>SELL / SHORT</span>
-                        <span class="text-[11px] font-mono" x-text="'$' + formatQuotePrice(bidPrice)"></span>
+                        <span class="text-[11px] font-mono tabular-nums" x-text="(isForexSymbol(activeSymbol) ? '' : '$') + formatQuotePrice(bidPrice, isForexSymbol(activeSymbol))"></span>
                     </button>
                 </div>
 
-                <!-- Lot Size Volume Control -->
+                <!-- Lot Size Control -->
                 <div class="space-y-1 text-xs">
-                    <label class="block uppercase font-semibold text-content-secondary">Volume (Standard Lots)</label>
+                    <label class="block uppercase font-semibold text-content-secondary">Volume (Lots)</label>
                     <div class="flex items-center space-x-2">
-                        <button type="button" @click="lotSize = Math.max(0.01, (parseFloat(lotSize) - 0.1).toFixed(2))" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-3 py-2 rounded-lg font-bold">-</button>
-                        <input type="number" step="0.01" min="0.01" max="50" x-model="lotSize" class="w-full text-center bg-surface-overlay border border-surface-border focus:border-primary text-content-primary rounded-lg py-2 font-mono font-bold outline-none" />
-                        <button type="button" @click="lotSize = (parseFloat(lotSize) + 0.1).toFixed(2)" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-3 py-2 rounded-lg font-bold">+</button>
+                        <button type="button" aria-label="Decrease lot size" @click="lotSize = Math.max(0.01, +(parseFloat(lotSize || 0.1) - 0.1).toFixed(2))" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-3 py-2 rounded-lg font-bold cursor-pointer">-</button>
+                        <input type="number" step="0.01" min="0.01" max="50" x-model="lotSize" aria-label="Lot size" class="w-full text-center bg-surface-overlay border border-surface-border focus:border-primary text-content-primary rounded-lg py-2 font-mono font-bold outline-none" />
+                        <button type="button" aria-label="Increase lot size" @click="lotSize = Math.min(50, +(parseFloat(lotSize || 0.1) + 0.1).toFixed(2))" class="bg-surface-overlay hover:bg-surface-border text-content-primary px-3 py-2 rounded-lg font-bold cursor-pointer">+</button>
                     </div>
                 </div>
 
-                <!-- Take Profit & Stop Loss Risk Parameters -->
+                <!-- TP / SL Controls -->
                 <div class="grid grid-cols-2 gap-3 text-xs">
                     <div>
                         <label class="block uppercase font-semibold text-gain mb-1">Take Profit ($)</label>
@@ -1180,112 +888,127 @@ function webTraderApp() {
                     </div>
                 </div>
 
-                <!-- Crypto Leverage Selector (When Crypto Asset Active) -->
+                <!-- Crypto Leverage Selector -->
                 <div x-show="isCryptoActive" class="space-y-1.5 p-3 bg-surface-overlay rounded-xl border border-primary/20 text-xs">
                     <div class="flex justify-between font-mono text-[11px]">
-                        <span class="text-content-secondary uppercase font-bold">Perpetual Leverage</span>
-                        <span class="text-primary font-extrabold" x-text="cryptoLeverage + 'x Cross'"></span>
+                        <span class="text-content-secondary uppercase font-bold">Cross Leverage</span>
+                        <span class="text-primary font-extrabold" x-text="cryptoLeverage + 'x'"></span>
                     </div>
                     <div class="grid grid-cols-5 gap-1 font-mono text-center text-[10px] font-bold">
-                        <button type="button" @click="cryptoLeverage = 5" :class="cryptoLeverage === 5 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">5x</button>
-                        <button type="button" @click="cryptoLeverage = 10" :class="cryptoLeverage === 10 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">10x</button>
-                        <button type="button" @click="cryptoLeverage = 20" :class="cryptoLeverage === 20 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">20x</button>
-                        <button type="button" @click="cryptoLeverage = 50" :class="cryptoLeverage === 50 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">50x</button>
-                        <button type="button" @click="cryptoLeverage = 100" :class="cryptoLeverage === 100 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition">100x</button>
+                        <button type="button" @click="cryptoLeverage = 5" :class="cryptoLeverage === 5 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition cursor-pointer">5x</button>
+                        <button type="button" @click="cryptoLeverage = 10" :class="cryptoLeverage === 10 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition cursor-pointer">10x</button>
+                        <button type="button" @click="cryptoLeverage = 20" :class="cryptoLeverage === 20 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition cursor-pointer">20x</button>
+                        <button type="button" @click="cryptoLeverage = 50" :class="cryptoLeverage === 50 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition cursor-pointer">50x</button>
+                        <button type="button" @click="cryptoLeverage = 100" :class="cryptoLeverage === 100 ? 'bg-primary text-white' : 'bg-surface-raised text-content-secondary hover:text-content-primary border border-surface-border'" class="py-1 rounded-lg transition cursor-pointer">100x</button>
                     </div>
                 </div>
 
-                <!-- Margin & Liquidation Calculation Preview -->
+                <!-- Margin Preview Box -->
                 <div class="bg-surface-base p-3 rounded-xl border border-surface-border space-y-1.5 text-[11px] font-mono text-content-secondary">
                     <div class="flex justify-between">
                         <span>Position Notional:</span>
-                        <strong class="text-content-primary" x-text="'$' + orderNotionalValue + ' USDT'"></strong>
+                        <strong class="text-content-primary tabular-nums" x-text="'$' + orderNotionalValue + ' USD'"></strong>
                     </div>
                     <div class="flex justify-between">
                         <span>Required Margin:</span>
-                        <strong class="text-gain" x-text="'$' + (isCryptoActive ? requiredCryptoMargin : (lotSize * 100).toFixed(2)) + ' USDT'"></strong>
+                        <strong class="text-gain tabular-nums" x-text="'$' + requiredOrderMargin + ' USD'"></strong>
                     </div>
                     <template x-if="isCryptoActive">
                         <div class="flex justify-between text-loss font-bold pt-1 border-t border-surface-border/50">
                             <span>Est. Liquidation Price:</span>
-                            <span x-text="'$' + estimatedLiquidationPrice"></span>
+                            <span class="tabular-nums" x-text="'$' + estimatedLiquidationPrice"></span>
                         </div>
                     </template>
                     <div class="flex justify-between pt-0.5">
-                        <span>Settlement Engine:</span>
-                        <span class="text-primary font-bold">Direct Spot Routing</span>
+                        <span>Execution Venue:</span>
+                        <span class="text-primary font-semibold">Live Quote Desk</span>
                     </div>
                 </div>
 
-                <!-- Execute Button -->
-                <button type="button" 
+                <!-- Execute CTA -->
+                <button type="button"
                         @click="executeTrade()"
-                        :class="orderType === 'BUY' ? 'bg-gain hover:bg-gain/90 text-white shadow-gain/20' : 'bg-loss hover:bg-loss/90 text-white shadow-loss/20'"
-                        class="w-full font-bold py-3.5 rounded-xl text-xs uppercase tracking-wider transition shadow-xl flex items-center justify-center space-x-2">
-                    <span x-text="orderMode === 'limit' ? 'Place ' + orderType + ' Limit Order &rarr;' : 'Execute ' + orderType + ' Market Order &rarr;'"></span>
+                        :disabled="isSubmitting"
+                        :class="[orderType === 'BUY' ? 'bg-gain hover:bg-gain/90 shadow-gain/20' : 'bg-loss hover:bg-loss/90 shadow-loss/20', isSubmitting ? 'opacity-60 cursor-wait' : 'cursor-pointer']"
+                        class="w-full font-bold py-3.5 rounded-xl text-xs uppercase tracking-wider text-white transition shadow-xl flex items-center justify-center space-x-2">
+                    <span x-text="isSubmitting ? 'Submitting Order...' : (orderMode === 'limit' ? 'Place ' + orderType + ' Limit Order' : 'Execute ' + orderType + ' Market Order')"></span>
+                    <svg x-show="!isSubmitting" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
                 </button>
             </div>
         </div>
 
     </div>
 
-    <!-- ============================================================================== -->
-    <!-- 4. BOTTOM: ACTIVE OPEN POSITIONS & PENDING ORDERS TABLE                        -->
-    <!-- ============================================================================== -->
+    <!-- ====================================================================== -->
+    <!-- 3. BOTTOM: POSITIONS, PENDING ORDERS & HISTORY TABLE                   -->
+    <!-- ====================================================================== -->
     <div class="bg-surface-raised border-t border-surface-border p-4 space-y-3">
-        
-        <!-- Table Header & Bulk Controls Toolbar -->
+
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-3">
-            
-            <!-- Navigation Tabs: Open Positions vs Pending Orders -->
-            <div class="flex items-center space-x-2">
-                <button type="button" @click="activePositionsTab = 'open'" :class="activePositionsTab === 'open' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Open Positions</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activePositionsTab === 'open' ? 'bg-white/20' : 'bg-surface-base'" x-text="positions.length"></span>
+            <!-- Tabs -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" @click="activePositionsTab = 'open'" :class="activePositionsTab === 'open' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    <span>Open Positions</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="activePositionsTab === 'open' ? 'bg-white/20' : 'bg-surface-base'" x-text="positions.length"></span>
                 </button>
 
-                <button type="button" @click="activePositionsTab = 'pending'" :class="activePositionsTab === 'pending' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Pending Orders</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activePositionsTab === 'pending' ? 'bg-white/20' : 'bg-surface-base'" x-text="pendingOrders.length"></span>
+                <button type="button" @click="activePositionsTab = 'pending'" :class="activePositionsTab === 'pending' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span>Pending Orders</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="activePositionsTab === 'pending' ? 'bg-white/20' : 'bg-surface-base'" x-text="pendingOrders.length"></span>
                 </button>
 
-                <button type="button" @click="activePositionsTab = 'history'" :class="activePositionsTab === 'history' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition">
-                    <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> Trade History</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activePositionsTab === 'history' ? 'bg-white/20' : 'bg-surface-base'" x-text="closedTrades.length"></span>
+                <button type="button" @click="activePositionsTab = 'history'" :class="activePositionsTab === 'history' ? 'bg-primary text-white shadow-sm' : 'bg-surface-overlay text-content-secondary hover:text-content-primary border border-surface-border'" class="px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span>Trade History</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="activePositionsTab === 'history' ? 'bg-white/20' : 'bg-surface-base'" x-text="closedTrades.length"></span>
                 </button>
             </div>
 
-            <!-- Trade History Export Controls (Visible when Trade History Tab Active) -->
+            <!-- Compact Session Summary Stats -->
+            <div class="hidden xl:flex items-center space-x-4 text-[11px] font-mono text-content-secondary">
+                <span>Session P&amp;L: <strong :class="sessionTodayPnL >= 0 ? 'text-gain' : 'text-loss'" x-text="(sessionTodayPnL >= 0 ? '+$' : '-$') + Math.abs(Number(sessionTodayPnL)).toFixed(2)"></strong></span>
+                <span>Win Rate: <strong class="text-primary" x-text="sessionWinRate + '%'"></strong></span>
+                <span>Orders: <strong class="text-content-primary" x-text="sessionTradesCount"></strong></span>
+                <span>Volume: <strong class="text-amber-500" x-text="sessionVolume + ' Lots'"></strong></span>
+            </div>
+
+            <!-- History Exports -->
             <template x-if="activePositionsTab === 'history'">
                 <div class="flex flex-wrap items-center gap-2">
-                    <a href="/trade-history/download?format=csv" class="px-3 py-1 rounded-lg bg-primary hover:bg-primary-dark text-white text-[10px] font-bold transition shadow-sm">
-                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg> Download CSV
+                    <a href="/trade-history/download?format=csv" class="px-3 py-1 rounded-lg bg-primary hover:bg-primary-dark text-white text-[10px] font-bold transition shadow-sm inline-flex items-center space-x-1">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+                        <span>Download CSV</span>
                     </a>
-                    <a href="/trade-history/statement" target="_blank" class="px-2.5 py-1 rounded-lg bg-surface-overlay hover:bg-surface-border border border-surface-border text-content-primary text-[10px] font-bold transition">
-                        <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> PDF Statement
+                    <a href="/trade-history/statement" target="_blank" class="px-2.5 py-1 rounded-lg bg-surface-overlay hover:bg-surface-border border border-surface-border text-content-primary text-[10px] font-bold transition inline-flex items-center space-x-1">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>PDF Statement</span>
                     </a>
                     <a href="/trade-history" class="px-2.5 py-1 rounded-lg bg-surface-overlay hover:bg-surface-border border border-surface-border text-primary text-[10px] font-bold transition">
-                        Full History &rarr;
+                        Full History →
                     </a>
                 </div>
             </template>
 
-            <!-- Bulk Action Buttons (MT5 Style Emergency Liquidation Controls) -->
+            <!-- Bulk Close Actions -->
             <template x-if="activePositionsTab === 'open' && positions.length > 0">
-                <div class="flex items-center space-x-2">
-                    <button type="button" @click="closeAllPositions('profitable')" class="px-2.5 py-1 rounded-lg bg-gain/10 hover:bg-gain text-gain hover:text-white border border-gain/30 text-[10px] font-bold transition">
-                        ✓ Close Profitable
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="closeAllPositions('profitable')" class="px-2.5 py-1 rounded-lg bg-gain/10 hover:bg-gain text-gain hover:text-white border border-gain/30 text-[10px] font-bold transition cursor-pointer">
+                        Close Profitable
                     </button>
-                    <button type="button" @click="closeAllPositions('losing')" class="px-2.5 py-1 rounded-lg bg-loss/10 hover:bg-loss text-loss hover:text-white border border-loss/30 text-[10px] font-bold transition">
-                        &times; Close Losing
+                    <button type="button" @click="closeAllPositions('losing')" class="px-2.5 py-1 rounded-lg bg-loss/10 hover:bg-loss text-loss hover:text-white border border-loss/30 text-[10px] font-bold transition cursor-pointer">
+                        Close Losing
                     </button>
-                    <button type="button" @click="closeAllPositions('all')" class="px-3 py-1 rounded-lg bg-loss text-white hover:bg-loss-dark shadow-sm text-[10px] font-bold transition flex items-center space-x-1">
-                        <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Close All Positions</span>
+                    <button type="button" @click="closeAllPositions('all')" class="px-3 py-1 rounded-lg bg-loss text-white hover:bg-loss/90 shadow-sm text-[10px] font-bold transition flex items-center space-x-1 cursor-pointer">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        <span>Close All</span>
                     </button>
                 </div>
             </template>
         </div>
 
+        <!-- Open Positions Table -->
         <div x-show="activePositionsTab === 'open'" class="overflow-x-auto">
             <table class="w-full text-left text-xs font-mono">
                 <thead class="text-content-secondary border-b border-surface-border uppercase font-semibold text-[11px]">
@@ -1296,7 +1019,8 @@ function webTraderApp() {
                         <th class="pb-2">Lots</th>
                         <th class="pb-2">Entry Price</th>
                         <th class="pb-2">Live Price</th>
-                        <th class="pb-2">Unrealized P&L ($)</th>
+                        <th class="pb-2">TP / SL</th>
+                        <th class="pb-2">Unrealized P&amp;L</th>
                         <th class="pb-2 text-right">Action</th>
                     </tr>
                 </thead>
@@ -1311,27 +1035,36 @@ function webTraderApp() {
                                 </div>
                             </td>
                             <td class="py-2.5 font-bold" :class="pos.type === 'BUY' ? 'text-gain' : 'text-loss'" x-text="pos.type"></td>
-                            <td class="py-2.5 text-content-secondary" x-text="pos.lot_size"></td>
-                            <td class="py-2.5 text-content-secondary" x-text="'$' + Number(pos.open_price).toLocaleString(undefined, {minimumFractionDigits: 2})"></td>
-                            <td class="py-2.5 font-bold text-content-primary" x-text="'$' + Number(pos.current_price || pos.open_price).toLocaleString(undefined, {minimumFractionDigits: 2})"></td>
-                            <td class="py-2.5 font-bold text-sm" :class="pos.profit_loss >= 0 ? 'text-gain' : 'text-loss'" x-text="(pos.profit_loss >= 0 ? '+' : '') + '$' + Number(pos.profit_loss).toFixed(2)"></td>
+                            <td class="py-2.5 text-content-secondary tabular-nums" x-text="Number(pos.lot_size || 0).toFixed(2)"></td>
+                            <td class="py-2.5 text-content-secondary tabular-nums" x-text="(isForexSymbol(pos.symbol) ? '' : '$') + formatQuotePrice(pos.open_price, isForexSymbol(pos.symbol))"></td>
+                            <td class="py-2.5 font-bold text-content-primary tabular-nums" x-text="(isForexSymbol(pos.symbol) ? '' : '$') + formatQuotePrice(pos.current_price || pos.open_price, isForexSymbol(pos.symbol))"></td>
+                            <td class="py-2.5 text-[11px] tabular-nums">
+                                <span x-show="pos.take_profit" class="text-gain font-semibold" x-text="'TP ' + formatQuotePrice(pos.take_profit, isForexSymbol(pos.symbol))"></span>
+                                <span x-show="pos.take_profit && pos.stop_loss" class="text-content-tertiary mx-1">/</span>
+                                <span x-show="pos.stop_loss" class="text-loss font-semibold" x-text="'SL ' + formatQuotePrice(pos.stop_loss, isForexSymbol(pos.symbol))"></span>
+                                <span x-show="!pos.take_profit && !pos.stop_loss" class="text-content-tertiary">—</span>
+                            </td>
+                            <td class="py-2.5 font-bold text-sm tabular-nums" :class="Number(pos.profit_loss || 0) >= 0 ? 'text-gain' : 'text-loss'" x-text="(Number(pos.profit_loss || 0) >= 0 ? '+$' : '-$') + Math.abs(Number(pos.profit_loss || 0)).toFixed(2)"></td>
                             <td class="py-2.5 text-right">
-                                <button type="button" @click="closeTrade(pos.id)" class="bg-loss/15 hover:bg-loss text-loss hover:text-white border border-loss/30 text-[10px] font-bold px-3 py-1 rounded-xl transition">
-                                    Close Position
+                                <button type="button"
+                                        @click="closeTrade(pos.id)"
+                                        :disabled="closingId === pos.id"
+                                        class="bg-loss/15 hover:bg-loss text-loss hover:text-white border border-loss/30 text-[10px] font-bold px-3 py-1 rounded-xl transition cursor-pointer disabled:opacity-50">
+                                    <span x-text="closingId === pos.id ? 'Closing...' : 'Close Position'"></span>
                                 </button>
                             </td>
                         </tr>
                     </template>
                     <template x-if="positions.length === 0">
                         <tr>
-                            <td colspan="8" class="py-6 text-center text-content-tertiary text-xs">No active positions open. Use the order ticket above to execute trades.</td>
+                            <td colspan="9" class="py-6 text-center text-content-tertiary text-xs">No active positions open. Use the order ticket above to execute trades.</td>
                         </tr>
                     </template>
                 </tbody>
             </table>
         </div>
 
-        <!-- Pending Limit Orders Table (When Tab = 'pending') -->
+        <!-- Pending Limit Orders Table -->
         <div x-show="activePositionsTab === 'pending'" class="overflow-x-auto" x-cloak>
             <table class="w-full text-left text-xs font-mono">
                 <thead class="text-content-secondary border-b border-surface-border uppercase font-semibold text-[11px]">
@@ -1357,16 +1090,16 @@ function webTraderApp() {
                                 </div>
                             </td>
                             <td class="py-2.5 font-bold" :class="pnd.type === 'BUY' ? 'text-gain' : 'text-loss'" x-text="pnd.type + ' LIMIT'"></td>
-                            <td class="py-2.5 text-content-secondary" x-text="pnd.lot_size + ' Lots'"></td>
-                            <td class="py-2.5 font-bold text-primary" x-text="'$' + Number(pnd.open_price).toLocaleString(undefined, {minimumFractionDigits: 2})"></td>
-                            <td class="py-2.5 text-content-primary font-semibold" x-text="'$' + Number(rates[pnd.symbol]?.price || pnd.current_price).toLocaleString(undefined, {minimumFractionDigits: 2})"></td>
+                            <td class="py-2.5 text-content-secondary" x-text="Number(pnd.lot_size || 0).toFixed(2) + ' Lots'"></td>
+                            <td class="py-2.5 font-bold text-primary tabular-nums" x-text="(isForexSymbol(pnd.symbol) ? '' : '$') + formatQuotePrice(pnd.open_price, isForexSymbol(pnd.symbol))"></td>
+                            <td class="py-2.5 text-content-primary font-semibold tabular-nums" x-text="getPrice(pnd.symbol) !== '—' ? getPrice(pnd.symbol) : formatQuotePrice(pnd.current_price, isForexSymbol(pnd.symbol))"></td>
                             <td class="py-2.5">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-warning/15 text-warning border border-warning/30">
                                     PENDING TRIGGER
                                 </span>
                             </td>
                             <td class="py-2.5 text-right">
-                                <button type="button" @click="cancelPendingOrder(pnd.id)" class="bg-surface-overlay hover:bg-loss hover:text-white border border-surface-border text-content-secondary text-[10px] font-bold px-3 py-1 rounded-xl transition">
+                                <button type="button" @click="cancelPendingOrder(pnd.id)" class="bg-surface-overlay hover:bg-loss hover:text-white border border-surface-border text-content-secondary text-[10px] font-bold px-3 py-1 rounded-xl transition cursor-pointer">
                                     Cancel Order
                                 </button>
                             </td>
@@ -1374,14 +1107,14 @@ function webTraderApp() {
                     </template>
                     <template x-if="pendingOrders.length === 0">
                         <tr>
-                            <td colspan="8" class="py-6 text-center text-content-tertiary text-xs">No pending limit orders. Switch to 'Limit Order' mode on the ticket to place pending triggers.</td>
+                            <td colspan="8" class="py-6 text-center text-content-tertiary text-xs">No pending limit orders. Switch to Limit mode on the ticket to place pending triggers.</td>
                         </tr>
                     </template>
                 </tbody>
             </table>
         </div>
 
-        <!-- Closed Trade History Table (When Tab = 'history') -->
+        <!-- Closed Trade History Table -->
         <div x-show="activePositionsTab === 'history'" class="overflow-x-auto" x-cloak>
             <table class="w-full text-left text-xs font-mono">
                 <thead class="text-content-secondary border-b border-surface-border uppercase font-semibold text-[11px]">
@@ -1408,358 +1141,10 @@ function webTraderApp() {
                                 </div>
                             </td>
                             <td class="py-2.5 font-bold" :class="ht.type === 'BUY' ? 'text-gain' : 'text-loss'" x-text="ht.type"></td>
-                            <td class="py-2.5 text-content-secondary" x-text="Number(ht.lot_size || 0).toFixed(2)"></td>
-                            <td class="py-2.5 text-content-secondary" x-text="'
-
-</div>
-
-<!-- ============================================================================== -->
-    <!-- ECONOMIC CALENDAR MODAL                                                        -->
-    <!-- ============================================================================== -->
-    <div x-show="calendarModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
-                    <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
-                    </div>
-                </div>
-                <button type="button" @click="calendarModal = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs font-mono">
-                    <thead class="text-content-secondary border-b border-surface-border uppercase font-semibold text-[11px]">
-                        <tr>
-                            <th class="pb-2">Time (GMT)</th>
-                            <th class="pb-2">Country</th>
-                            <th class="pb-2">Event</th>
-                            <th class="pb-2">Impact</th>
-                            <th class="pb-2">Forecast</th>
-                            <th class="pb-2">Previous</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-surface-border">
-                        <template x-for="ev in economicEvents" :key="ev.id">
-                            <tr>
-                                <td class="py-2.5 text-primary font-bold" x-text="ev.event_time"></td>
-                                <td class="py-2.5 text-content-primary font-sans" x-text="ev.flag + ' ' + ev.country"></td>
-                                <td class="py-2.5 font-bold text-content-primary" x-text="ev.title"></td>
-                                <td class="py-2.5">
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold" 
-                                          :class="ev.impact === 'HIGH' ? 'bg-loss/15 text-loss' : 'bg-primary/15 text-primary'" 
-                                          x-text="ev.impact"></span>
-                                </td>
-                                <td class="py-2.5 text-content-secondary" x-text="ev.forecast"></td>
-                                <td class="py-2.5 text-content-tertiary" x-text="ev.previous"></td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- ============================================================================== -->
-    <!-- AI QUANT SIGNALS & MARKET SENTIMENT DRAWER                                     -->
-    <!-- ============================================================================== -->
-    <div x-show="signalsDrawer" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
-                    <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
-                    </div>
-                </div>
-                <button type="button" @click="signalsDrawer = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
-            </div>
-
-            <!-- Bull / Bear Sentiment Ratio -->
-            <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
-                <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
-                </div>
-                <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
-                    <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
-                </div>
-                <p class="text-[10px] text-content-tertiary text-center font-sans">Indicative market positioning aggregated from connected liquidity venues.</p>
-            </div>
-
-            <!-- Signal Cards Grid -->
-            <div class="space-y-3 font-mono text-xs">
-                <template x-for="sig in quantSignals" :key="sig.id">
-                    <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2.5 hover:border-primary transition">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center space-x-2">
-                                <span class="font-bold text-sm text-content-primary" x-text="sig.symbol"></span>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase" :class="sig.type === 'BUY' ? 'bg-gain text-white' : 'bg-loss text-white'" x-text="sig.type + ' (' + sig.timeframe + ')'"></span>
-                            </div>
-                            <span class="text-primary font-bold text-[11px]" x-text="'Confidence: ' + sig.confidence_score + '%'"></span>
-                        </div>
-
-                        <p class="text-xs text-content-secondary font-sans" x-text="sig.rationale"></p>
-
-                        <div class="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-xl border border-surface-border text-[11px] text-center">
-                            <div>
-                                <span class="text-content-tertiary block text-[9px] uppercase">Entry</span>
-                                <strong class="text-content-primary" x-text="'$' + Number(sig.entry_price).toLocaleString()"></strong>
-                            </div>
-                            <div>
-                                <span class="text-gain block text-[9px] uppercase">Take Profit</span>
-                                <strong class="text-gain font-bold" x-text="'$' + Number(sig.take_profit).toLocaleString()"></strong>
-                            </div>
-                            <div>
-                                <span class="text-loss block text-[9px] uppercase">Stop Loss</span>
-                                <strong class="text-loss font-bold" x-text="'$' + Number(sig.stop_loss).toLocaleString()"></strong>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
-
-<%- include('../partials/footer') %>
- + Number(ht.open_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2})"></td>
-                            <td class="py-2.5 font-bold text-content-primary" x-text="'
-
-</div>
-
-<!-- ============================================================================== -->
-    <!-- ECONOMIC CALENDAR MODAL                                                        -->
-    <!-- ============================================================================== -->
-    <div x-show="calendarModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
-                    <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
-                    </div>
-                </div>
-                <button type="button" @click="calendarModal = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs font-mono">
-                    <thead class="text-content-secondary border-b border-surface-border uppercase font-semibold text-[11px]">
-                        <tr>
-                            <th class="pb-2">Time (GMT)</th>
-                            <th class="pb-2">Country</th>
-                            <th class="pb-2">Event</th>
-                            <th class="pb-2">Impact</th>
-                            <th class="pb-2">Forecast</th>
-                            <th class="pb-2">Previous</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-surface-border">
-                        <template x-for="ev in economicEvents" :key="ev.id">
-                            <tr>
-                                <td class="py-2.5 text-primary font-bold" x-text="ev.event_time"></td>
-                                <td class="py-2.5 text-content-primary font-sans" x-text="ev.flag + ' ' + ev.country"></td>
-                                <td class="py-2.5 font-bold text-content-primary" x-text="ev.title"></td>
-                                <td class="py-2.5">
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold" 
-                                          :class="ev.impact === 'HIGH' ? 'bg-loss/15 text-loss' : 'bg-primary/15 text-primary'" 
-                                          x-text="ev.impact"></span>
-                                </td>
-                                <td class="py-2.5 text-content-secondary" x-text="ev.forecast"></td>
-                                <td class="py-2.5 text-content-tertiary" x-text="ev.previous"></td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- ============================================================================== -->
-    <!-- AI QUANT SIGNALS & MARKET SENTIMENT DRAWER                                     -->
-    <!-- ============================================================================== -->
-    <div x-show="signalsDrawer" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
-                    <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
-                    </div>
-                </div>
-                <button type="button" @click="signalsDrawer = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
-            </div>
-
-            <!-- Bull / Bear Sentiment Ratio -->
-            <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
-                <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
-                </div>
-                <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
-                    <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
-                </div>
-                <p class="text-[10px] text-content-tertiary text-center font-sans">Indicative market positioning aggregated from connected liquidity venues.</p>
-            </div>
-
-            <!-- Signal Cards Grid -->
-            <div class="space-y-3 font-mono text-xs">
-                <template x-for="sig in quantSignals" :key="sig.id">
-                    <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2.5 hover:border-primary transition">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center space-x-2">
-                                <span class="font-bold text-sm text-content-primary" x-text="sig.symbol"></span>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase" :class="sig.type === 'BUY' ? 'bg-gain text-white' : 'bg-loss text-white'" x-text="sig.type + ' (' + sig.timeframe + ')'"></span>
-                            </div>
-                            <span class="text-primary font-bold text-[11px]" x-text="'Confidence: ' + sig.confidence_score + '%'"></span>
-                        </div>
-
-                        <p class="text-xs text-content-secondary font-sans" x-text="sig.rationale"></p>
-
-                        <div class="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-xl border border-surface-border text-[11px] text-center">
-                            <div>
-                                <span class="text-content-tertiary block text-[9px] uppercase">Entry</span>
-                                <strong class="text-content-primary" x-text="'$' + Number(sig.entry_price).toLocaleString()"></strong>
-                            </div>
-                            <div>
-                                <span class="text-gain block text-[9px] uppercase">Take Profit</span>
-                                <strong class="text-gain font-bold" x-text="'$' + Number(sig.take_profit).toLocaleString()"></strong>
-                            </div>
-                            <div>
-                                <span class="text-loss block text-[9px] uppercase">Stop Loss</span>
-                                <strong class="text-loss font-bold" x-text="'$' + Number(sig.stop_loss).toLocaleString()"></strong>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
-
-<%- include('../partials/footer') %>
- + Number(ht.close_price != null ? ht.close_price : ht.current_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2})"></td>
-                            <td class="py-2.5 font-bold text-sm" :class="Number(ht.profit_loss || 0) >= 0 ? 'text-gain' : 'text-loss'" x-text="(Number(ht.profit_loss || 0) >= 0 ? '+' : '-') + '
-
-</div>
-
-<!-- ============================================================================== -->
-    <!-- ECONOMIC CALENDAR MODAL                                                        -->
-    <!-- ============================================================================== -->
-    <div x-show="calendarModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
-                    <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
-                    </div>
-                </div>
-                <button type="button" @click="calendarModal = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs font-mono">
-                    <thead class="text-content-secondary border-b border-surface-border uppercase font-semibold text-[11px]">
-                        <tr>
-                            <th class="pb-2">Time (GMT)</th>
-                            <th class="pb-2">Country</th>
-                            <th class="pb-2">Event</th>
-                            <th class="pb-2">Impact</th>
-                            <th class="pb-2">Forecast</th>
-                            <th class="pb-2">Previous</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-surface-border">
-                        <template x-for="ev in economicEvents" :key="ev.id">
-                            <tr>
-                                <td class="py-2.5 text-primary font-bold" x-text="ev.event_time"></td>
-                                <td class="py-2.5 text-content-primary font-sans" x-text="ev.flag + ' ' + ev.country"></td>
-                                <td class="py-2.5 font-bold text-content-primary" x-text="ev.title"></td>
-                                <td class="py-2.5">
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold" 
-                                          :class="ev.impact === 'HIGH' ? 'bg-loss/15 text-loss' : 'bg-primary/15 text-primary'" 
-                                          x-text="ev.impact"></span>
-                                </td>
-                                <td class="py-2.5 text-content-secondary" x-text="ev.forecast"></td>
-                                <td class="py-2.5 text-content-tertiary" x-text="ev.previous"></td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- ============================================================================== -->
-    <!-- AI QUANT SIGNALS & MARKET SENTIMENT DRAWER                                     -->
-    <!-- ============================================================================== -->
-    <div x-show="signalsDrawer" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
-                    <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
-                    </div>
-                </div>
-                <button type="button" @click="signalsDrawer = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
-            </div>
-
-            <!-- Bull / Bear Sentiment Ratio -->
-            <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
-                <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
-                </div>
-                <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
-                    <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
-                </div>
-                <p class="text-[10px] text-content-tertiary text-center font-sans">Indicative market positioning aggregated from connected liquidity venues.</p>
-            </div>
-
-            <!-- Signal Cards Grid -->
-            <div class="space-y-3 font-mono text-xs">
-                <template x-for="sig in quantSignals" :key="sig.id">
-                    <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2.5 hover:border-primary transition">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center space-x-2">
-                                <span class="font-bold text-sm text-content-primary" x-text="sig.symbol"></span>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase" :class="sig.type === 'BUY' ? 'bg-gain text-white' : 'bg-loss text-white'" x-text="sig.type + ' (' + sig.timeframe + ')'"></span>
-                            </div>
-                            <span class="text-primary font-bold text-[11px]" x-text="'Confidence: ' + sig.confidence_score + '%'"></span>
-                        </div>
-
-                        <p class="text-xs text-content-secondary font-sans" x-text="sig.rationale"></p>
-
-                        <div class="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-xl border border-surface-border text-[11px] text-center">
-                            <div>
-                                <span class="text-content-tertiary block text-[9px] uppercase">Entry</span>
-                                <strong class="text-content-primary" x-text="'$' + Number(sig.entry_price).toLocaleString()"></strong>
-                            </div>
-                            <div>
-                                <span class="text-gain block text-[9px] uppercase">Take Profit</span>
-                                <strong class="text-gain font-bold" x-text="'$' + Number(sig.take_profit).toLocaleString()"></strong>
-                            </div>
-                            <div>
-                                <span class="text-loss block text-[9px] uppercase">Stop Loss</span>
-                                <strong class="text-loss font-bold" x-text="'$' + Number(sig.stop_loss).toLocaleString()"></strong>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
-
-<%- include('../partials/footer') %>
- + Math.abs(Number(ht.profit_loss || 0)).toFixed(2)"></td>
+                            <td class="py-2.5 text-content-secondary tabular-nums" x-text="Number(ht.lot_size || 0).toFixed(2)"></td>
+                            <td class="py-2.5 text-content-secondary tabular-nums" x-text="(isForexSymbol(ht.symbol) ? '' : '$') + formatQuotePrice(ht.open_price, isForexSymbol(ht.symbol))"></td>
+                            <td class="py-2.5 font-bold text-content-primary tabular-nums" x-text="(isForexSymbol(ht.symbol) ? '' : '$') + formatQuotePrice(ht.close_price != null ? ht.close_price : ht.current_price, isForexSymbol(ht.symbol))"></td>
+                            <td class="py-2.5 font-bold text-sm tabular-nums" :class="Number(ht.profit_loss || 0) >= 0 ? 'text-gain' : 'text-loss'" x-text="(Number(ht.profit_loss || 0) >= 0 ? '+$' : '-$') + Math.abs(Number(ht.profit_loss || 0)).toFixed(2)"></td>
                             <td class="py-2.5">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
                                       :class="ht.status === 'CLOSED' ? 'bg-gain/15 text-gain border border-gain/30' : 'bg-surface-overlay text-content-tertiary border border-surface-border'"
@@ -1778,22 +1163,24 @@ function webTraderApp() {
         </div>
     </div>
 
-</div>
-
-<!-- ============================================================================== -->
-    <!-- ECONOMIC CALENDAR MODAL                                                        -->
-    <!-- ============================================================================== -->
-    <div x-show="calendarModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+    <!-- ====================================================================== -->
+    <!-- ECONOMIC CALENDAR MODAL                                                -->
+    <!-- ====================================================================== -->
+    <div x-show="calendarModal" @click.self="calendarModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4" x-cloak>
+        <div class="bg-surface-raised dark:bg-[#16171a] rounded-3xl border border-surface-border max-w-3xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg>
+                    </span>
                     <div>
                         <h3 class="text-lg font-bold font-serif text-content-primary">Global Economic Calendar</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank & Macroeconomic Releases</span>
+                        <span class="text-[10px] text-content-secondary font-mono">High-Impact Central Bank &amp; Macroeconomic Releases</span>
                     </div>
                 </div>
-                <button type="button" @click="calendarModal = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
+                <button type="button" @click="calendarModal = false" aria-label="Close economic calendar" class="p-1.5 rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-overlay transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
 
             <div class="overflow-x-auto">
@@ -1812,15 +1199,20 @@ function webTraderApp() {
                         <template x-for="ev in economicEvents" :key="ev.id">
                             <tr>
                                 <td class="py-2.5 text-primary font-bold" x-text="ev.event_time"></td>
-                                <td class="py-2.5 text-content-primary font-sans" x-text="ev.flag + ' ' + ev.country"></td>
+                                <td class="py-2.5 text-content-primary font-sans" x-text="(ev.flag ? ev.flag + ' ' : '') + ev.country"></td>
                                 <td class="py-2.5 font-bold text-content-primary" x-text="ev.title"></td>
                                 <td class="py-2.5">
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold" 
-                                          :class="ev.impact === 'HIGH' ? 'bg-loss/15 text-loss' : 'bg-primary/15 text-primary'" 
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                          :class="ev.impact === 'HIGH' ? 'bg-loss/15 text-loss' : 'bg-primary/15 text-primary'"
                                           x-text="ev.impact"></span>
                                 </td>
                                 <td class="py-2.5 text-content-secondary" x-text="ev.forecast"></td>
                                 <td class="py-2.5 text-content-tertiary" x-text="ev.previous"></td>
+                            </tr>
+                        </template>
+                        <template x-if="economicEvents.length === 0">
+                            <tr>
+                                <td colspan="6" class="py-8 text-center text-content-tertiary text-xs">No scheduled economic releases available right now.</td>
                             </tr>
                         </template>
                     </tbody>
@@ -1829,35 +1221,26 @@ function webTraderApp() {
         </div>
     </div>
 
-    <!-- ============================================================================== -->
-    <!-- AI QUANT SIGNALS & MARKET SENTIMENT DRAWER                                     -->
-    <!-- ============================================================================== -->
-    <div x-show="signalsDrawer" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" x-cloak>
-        <div class="bg-white rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+    <!-- ====================================================================== -->
+    <!-- AI QUANT SIGNALS MODAL                                                 -->
+    <!-- ====================================================================== -->
+    <div x-show="signalsDrawer" @click.self="signalsDrawer = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4" x-cloak>
+        <div class="bg-surface-raised dark:bg-[#16171a] rounded-3xl border border-surface-border max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-border pb-3">
-                <div class="flex items-center space-x-2">
-                    <span class="text-2xl"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
+                <div class="flex items-center space-x-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-gain/10 text-gain flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+                    </span>
                     <div>
-                        <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Signals & Sentiment</h3>
-                        <span class="text-[10px] text-content-secondary font-mono">Real-Time Institutional Algorithmic Setups</span>
+                        <h3 class="text-lg font-bold font-serif text-content-primary">AI Quant Trading Signals</h3>
+                        <span class="text-[10px] text-content-secondary font-mono">Institutional Algorithmic Trade Setups</span>
                     </div>
                 </div>
-                <button type="button" @click="signalsDrawer = false" class="text-content-tertiary hover:text-content-primary text-2xl font-bold">&times;</button>
+                <button type="button" @click="signalsDrawer = false" aria-label="Close AI signals" class="p-1.5 rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-overlay transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
 
-            <!-- Bull / Bear Sentiment Ratio -->
-            <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2">
-                <div class="flex justify-between text-xs font-bold font-mono">
-                    <span class="text-gain"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block align-middle"></span> Buyers: <span x-text="bullSentiment + '%'"></span></span>
-                    <span class="text-loss"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block align-middle"></span> Sellers: <span x-text="bearSentiment + '%'"></span></span>
-                </div>
-                <div class="w-full h-2.5 bg-loss/30 rounded-full overflow-hidden flex">
-                    <div class="bg-gain h-full transition-all duration-500" :style="'width: ' + bullSentiment + '%;'"></div>
-                </div>
-                <p class="text-[10px] text-content-tertiary text-center font-sans">Indicative market positioning aggregated from connected liquidity venues.</p>
-            </div>
-
-            <!-- Signal Cards Grid -->
             <div class="space-y-3 font-mono text-xs">
                 <template x-for="sig in quantSignals" :key="sig.id">
                     <div class="p-4 bg-surface-overlay rounded-2xl border border-surface-border space-y-2.5 hover:border-primary transition">
@@ -1871,24 +1254,29 @@ function webTraderApp() {
 
                         <p class="text-xs text-content-secondary font-sans" x-text="sig.rationale"></p>
 
-                        <div class="grid grid-cols-3 gap-2 bg-white p-2.5 rounded-xl border border-surface-border text-[11px] text-center">
+                        <div class="grid grid-cols-3 gap-2 bg-surface-base dark:bg-[#111215] p-2.5 rounded-xl border border-surface-border text-[11px] text-center">
                             <div>
                                 <span class="text-content-tertiary block text-[9px] uppercase">Entry</span>
-                                <strong class="text-content-primary" x-text="'$' + Number(sig.entry_price).toLocaleString()"></strong>
+                                <strong class="text-content-primary tabular-nums" x-text="'$' + Number(sig.entry_price).toLocaleString()"></strong>
                             </div>
                             <div>
                                 <span class="text-gain block text-[9px] uppercase">Take Profit</span>
-                                <strong class="text-gain font-bold" x-text="'$' + Number(sig.take_profit).toLocaleString()"></strong>
+                                <strong class="text-gain font-bold tabular-nums" x-text="'$' + Number(sig.take_profit).toLocaleString()"></strong>
                             </div>
                             <div>
                                 <span class="text-loss block text-[9px] uppercase">Stop Loss</span>
-                                <strong class="text-loss font-bold" x-text="'$' + Number(sig.stop_loss).toLocaleString()"></strong>
+                                <strong class="text-loss font-bold tabular-nums" x-text="'$' + Number(sig.stop_loss).toLocaleString()"></strong>
                             </div>
                         </div>
                     </div>
                 </template>
+                <template x-if="quantSignals.length === 0">
+                    <div class="py-8 text-center text-content-tertiary text-xs">No active AI quant signals published right now.</div>
+                </template>
             </div>
         </div>
     </div>
+
+</div>
 
 <%- include('../partials/footer') %>

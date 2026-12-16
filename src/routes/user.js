@@ -280,6 +280,7 @@ router.get('/dashboard', (req, res) => {
 router.get(['/webtrade/app', '/trading', '/trade', '/terminal'], (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
   const openTrades = db.prepare("SELECT * FROM trades WHERE user_id = ? AND status = 'OPEN' ORDER BY id DESC").all(user.id);
+  const pendingOrders = db.prepare("SELECT * FROM trades WHERE user_id = ? AND status = 'PENDING' ORDER BY id DESC").all(user.id);
   const closedTrades = db.prepare("SELECT * FROM trades WHERE user_id = ? AND status IN ('CLOSED', 'CANCELLED') ORDER BY id DESC LIMIT 100").all(user.id);
   const markets = db.prepare('SELECT * FROM market_settings WHERE is_tradable = 1').all();
 
@@ -287,8 +288,10 @@ router.get(['/webtrade/app', '/trading', '/trade', '/terminal'], (req, res) => {
     title: 'WebTrader Pro Execution Terminal | Mainstreet Capital Exchange',
     user,
     openTrades,
+    pendingOrders,
     closedTrades,
-    markets
+    markets,
+    livePrices: getLivePrices()
   });
 });
 
@@ -1752,7 +1755,11 @@ router.post('/api/trade/open', (req, res) => {
 
   const targetSymbol = (symbol || 'BTC/USD').trim();
   const orderSide = (type === 'SELL') ? 'SELL' : 'BUY';
-  const lots = parseFloat(lot_size) || 0.1;
+  const lots = parseFloat(lot_size);
+  if (!Number.isFinite(lots) || lots < 0.01 || lots > 50) {
+    return res.status(400).json({ error: 'Invalid lot size (0.01 – 50.00).' });
+  }
+
   const isLimit = (order_execution === 'limit');
   const quote = resolveLiveQuote(targetSymbol);
 
@@ -1771,6 +1778,37 @@ router.post('/api/trade/open', (req, res) => {
     }
     price = orderSide === 'BUY' ? (quote.ask || quote.price) : (quote.bid || quote.price);
     currentPrice = quote.price;
+  }
+
+  const rawLev = parseInt(req.body.leverage, 10);
+  const lev = [5, 10, 20, 50, 100].includes(rawLev) ? rawLev : (targetSymbol.includes('/') ? 50 : 100);
+  const requiredMargin = +((price * lots) / lev).toFixed(2);
+
+  // Enforce balance and free margin availability using live quotes
+  const livePrices = getLivePrices();
+  const existingOpen = db.prepare("SELECT * FROM trades WHERE user_id = ? AND status = 'OPEN'").all(user.id);
+  let usedMargin = 0;
+  let openPnL = 0;
+  existingOpen.forEach(t => {
+    const tLev = (t.symbol && t.symbol.includes('/')) ? 50 : 100;
+    usedMargin += ((t.open_price || 1) * Number(t.lot_size || 0.1)) / tLev;
+    const tSym = (t.symbol || '').toUpperCase();
+    const cleanTSym = tSym.replace('/USDT', '').replace('/USD', '');
+    const tQuote = livePrices[tSym] || livePrices[cleanTSym];
+    const cp = (tQuote && tQuote.price > 0) ? tQuote.price : (t.current_price || t.open_price);
+    const isFx = tSym.includes('/') && !tSym.includes('BTC') && !tSym.includes('ETH') && !tSym.includes('SOL') && !tSym.includes('XAU') && !tSym.includes('XAG');
+    const mult = isFx ? 100000 : 1;
+    const calcPnl = (t.type === 'BUY' ? (cp - t.open_price) : (t.open_price - cp)) * Number(t.lot_size || 0) * mult;
+    openPnL += (user.trade_mode === 'always_win' || user.trade_mode === 'always_loss') ? Number(t.profit_loss || calcPnl) : calcPnl;
+  });
+
+  const liveEquity = Number(user.balance) + openPnL;
+  const freeMargin = liveEquity - usedMargin;
+
+  if (Number(user.balance) <= 0 || freeMargin < requiredMargin) {
+    return res.status(400).json({
+      error: `Insufficient free margin. Required: $${requiredMargin.toFixed(2)}, Available: $${Math.max(0, freeMargin).toFixed(2)}.`
+    });
   }
 
   const tp = take_profit ? parseFloat(take_profit) : null;
@@ -1798,7 +1836,7 @@ router.post('/api/trade/open', (req, res) => {
     : `Opened #${orderId} ${orderSide} ${lots} lots of ${targetSymbol} @ $${price}`;
 
   logActivity(user.id, isLimit ? 'ORDER_LIMIT_PLACED' : 'TRADE_OPEN', logMsg, req);
-  res.json({ success: true, tradeId: orderId, status: orderStatus, isLimit, executionPrice: price });
+  res.json({ success: true, tradeId: orderId, status: orderStatus, isLimit, executionPrice: price, requiredMargin, leverage: lev });
 });
 
 // Close Single Position
@@ -1936,8 +1974,9 @@ router.post('/api/trade/cancel-pending', (req, res) => {
 
 // Live Polling Synchronization with Daily Session Metrics & Real-Time Rates
 router.get('/api/user/sync', (req, res) => {
+  const livePrices = getLivePrices();
   const user = db.prepare('SELECT id, name, balance, equity, currency, trade_mode FROM users WHERE id = ?').get(req.session.userId);
-  if (!user) return res.json({ balance: 0, equity: 0, totalPnL: 0, openTrades: [], pendingOrders: [], livePrices: getLivePrices() });
+  if (!user) return res.json({ balance: 0, equity: 0, totalPnL: 0, openTrades: [], pendingOrders: [], livePrices });
 
   const openTrades = db.prepare("SELECT * FROM trades WHERE user_id = ? AND status = 'OPEN' ORDER BY id DESC").all(user.id);
   const pendingOrders = db.prepare("SELECT * FROM trades WHERE user_id = ? AND status = 'PENDING' ORDER BY id DESC").all(user.id);
@@ -1949,6 +1988,19 @@ router.get('/api/user/sync', (req, res) => {
   let totalUsedMargin = 0;
 
   openTrades.forEach(t => {
+    const sym = (t.symbol || '').toUpperCase();
+    const cleanSym = sym.replace('/USDT', '').replace('/USD', '');
+    const q = livePrices[sym] || livePrices[cleanSym];
+    if (q && q.price > 0) {
+      t.current_price = q.price;
+    }
+    const curPrice = Number(t.current_price || t.open_price);
+    const isForex = sym.includes('/') && !sym.includes('BTC') && !sym.includes('ETH') && !sym.includes('SOL') && !sym.includes('XAU') && !sym.includes('XAG');
+    const multiplier = isForex ? 100000 : 1;
+    const computedPnl = +(((t.type === 'BUY') ? (curPrice - t.open_price) : (t.open_price - curPrice)) * Number(t.lot_size || 0) * multiplier).toFixed(2);
+    if (user.trade_mode !== 'always_win' && user.trade_mode !== 'always_loss') {
+      t.profit_loss = computedPnl;
+    }
     totalPnL += Number(t.profit_loss || 0);
     const notional = (t.open_price || 1) * Number(t.lot_size || 0.1);
     const lev = (t.symbol && t.symbol.includes('/')) ? 50 : 100;
@@ -1992,7 +2044,7 @@ router.get('/api/user/sync', (req, res) => {
     closedTrades,
     userBalances,
     retirementAccount: retirementAccount || null,
-    livePrices: getLivePrices(),
+    livePrices,
     sessionMetrics: {
       todayPnL: sessionTodayPnL,
       tradesCount: todayTrades.length,
