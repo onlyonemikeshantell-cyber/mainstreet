@@ -367,8 +367,9 @@
      * @param {string} [extraClass] - Tailwind classes for container, defaults to "w-7 h-7"
      * @returns {string} HTML string of SVG or high-end squircle emblem
      */
-    // Official High-Resolution Local Crypto Logos (/public/img/crypto/*.png)
-    const CRYPTO_IMG_SET = new Set(['BTC', 'ETH', 'USDT', 'USDC', 'SOL', 'BNB', 'XRP', 'ADA', 'AVAX', 'DOGE', 'DOT', 'LINK', 'UNI', 'NEAR', 'LTC', 'MATIC', 'SUI', 'APT', 'TON', 'TAO', 'RENDER', 'FET', 'AAVE', 'ARB', 'OP', 'PEPE', 'SHIB', 'HYPE', 'ONDO', 'BGB', 'HBAR', 'XLM', 'ENA', 'VIRTUAL', 'WIF', 'BONK', 'KAS', 'OM', 'SEI', 'INJ', 'PENDLE', 'JUP', 'AERO', 'WLD', 'TRX']);
+    // Official High-Resolution Local Crypto Logos (/public/img/crypto/*.png — 63 verified genuine PNGs)
+    const CRYPTO_IMG_SET = new Set(['AAVE', 'ADA', 'AERO', 'ALGO', 'APT', 'ARB', 'ATOM', 'AVAX', 'BCH', 'BGB', 'BNB', 'BONK', 'BTC', 'CRO', 'CRV', 'DAI', 'DOGE', 'DOT', 'ENA', 'ETC', 'ETH', 'FET', 'FIL', 'FLOKI', 'FTM', 'HBAR', 'HYPE', 'ICP', 'INJ', 'JUP', 'KAS', 'LDO', 'LINK', 'LTC', 'MATIC', 'MKR', 'NEAR', 'OM', 'ONDO', 'OP', 'PENDLE', 'PEPE', 'POL', 'PYTH', 'RENDER', 'SEI', 'SHIB', 'SOL', 'SUI', 'TAO', 'TIA', 'TON', 'TRX', 'UNI', 'USDC', 'USDT', 'VET', 'VIRTUAL', 'WBTC', 'WIF', 'WLD', 'XLM', 'XRP']);
+    const CRYPTO_ALIAS = { 'RNDR': 'RENDER', 'XBT': 'BTC' };
 
     // Official High-Resolution Local Stock & ETF Logos (/public/img/stocks/*.png)
     const STOCK_IMG_SET = new Set(['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'GOOGL', 'META', 'NFLX', 'AMD', 'INTC', 'PLTR', 'COIN', 'JPM', 'V', 'MA', 'DIS', 'PYPL', 'ORCL', 'CRM', 'AVGO', 'WMT', 'KO', 'PEP', 'NKE', 'SBUX', 'BA', 'GS', 'MS', 'BAC', 'C', 'UBER', 'ABNB', 'SHOP', 'SPOT', 'SNOW', 'MU', 'QCOM', 'ARM', 'TSM', 'ASML', 'IBM', 'ADBE', 'CSCO', 'XOM', 'CVX', 'LLY', 'JNJ', 'UNH', 'PFE', 'MRNA', 'MSTR', 'HOOD', 'SPY', 'QQQ', 'VOO', 'VTI', 'GLD', 'SLV', 'TLT', 'IWM', 'DIA', 'ARKK']);
@@ -390,10 +391,11 @@
         const cat = String(category || '').toLowerCase();
         const isForexOrStock = (cat === 'forex' || cat === 'stocks' || cat === 'etf' || cat === 'reit' || cat === 'indices' || cat === 'commodities');
 
-        // Official high-resolution local PNG logo for all 45 supported crypto assets (with instant inline SVG fallback)
-        if (!isForexOrStock && CRYPTO_IMG_SET.has(base)) {
-            const imgSrc = '/img/crypto/' + base.toLowerCase() + '.png';
-            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-full overflow-hidden shadow-xs select-none bg-white/5"><img src="${imgSrc}" alt="${base}" loading="lazy" class="w-full h-full object-contain" onerror="this.onerror=null;var p=this.parentElement;if(p&&window.getInstrumentSvg){p.innerHTML=window.getInstrumentSvg('${base}')||'${base.slice(0,3)}';}" /></div>`;
+        // Official high-resolution local PNG logo for all 63 supported crypto assets (with instant inline SVG fallback)
+        const cryptoKey = CRYPTO_ALIAS[base] || base;
+        if (!isForexOrStock && CRYPTO_IMG_SET.has(cryptoKey)) {
+            const imgSrc = '/img/crypto/' + cryptoKey.toLowerCase() + '.png';
+            return `<div class="${extraClass} shrink-0 flex items-center justify-center rounded-full overflow-hidden shadow-xs select-none bg-white/5"><img src="${imgSrc}" alt="${cryptoKey}" loading="lazy" class="w-full h-full object-contain" onerror="this.onerror=null;var p=this.parentElement;if(p&&window.getInstrumentSvg){p.innerHTML=window.getInstrumentSvg('${cryptoKey}')||'${cryptoKey.slice(0,3)}';}" /></div>`;
         }
 
         // Official high-resolution local PNG logo for all 62 major stocks & ETFs (with instant inline SVG fallback)
