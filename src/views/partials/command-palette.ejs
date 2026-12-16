@@ -1,0 +1,154 @@
+<!-- Global ⌘K Command Palette for Instant Asset & Action Navigation -->
+<div x-data="{
+    open: false,
+    query: '',
+    selectedIdx: 0,
+    actions: [
+        { label: 'Deposit Funds', sub: 'Direct Crypto QR & Custody Wallets', url: '/deposit', group: 'Actions', kind: 'action' },
+        { label: 'Withdraw Funds', sub: 'Crypto Address or Bank Wire', url: '/withdraw', group: 'Actions', kind: 'action' },
+        { label: 'Open WebTrader Terminal', sub: 'Live Charts & Order Execution', url: '/webtrade/app', group: 'Actions', kind: 'action' },
+        { label: 'Portfolio Dashboard', sub: 'Net Worth, Holdings & Equity Curve', url: '/dashboard', group: 'Actions', kind: 'action' },
+        { label: 'Copy Trading Desk', sub: 'Verified Institutional Strategies', url: '/copy-trading', group: 'Actions', kind: 'action' },
+        { label: 'Crypto Wallet Hub', sub: 'Balances, Address Book & Activity', url: '/wallet', group: 'Actions', kind: 'action' },
+        { label: 'Account Settings & Security', sub: '2FA, Password & Verification', url: '/settings', group: 'Actions', kind: 'action' }
+    ],
+    assets: [
+        { symbol: 'BTC', name: 'Bitcoin', cat: 'crypto' },
+        { symbol: 'ETH', name: 'Ethereum', cat: 'crypto' },
+        { symbol: 'SOL', name: 'Solana', cat: 'crypto' },
+        { symbol: 'XRP', name: 'XRP', cat: 'crypto' },
+        { symbol: 'BNB', name: 'BNB Chain', cat: 'crypto' },
+        { symbol: 'USDT', name: 'Tether USD', cat: 'crypto' },
+        { symbol: 'ADA', name: 'Cardano', cat: 'crypto' },
+        { symbol: 'AVAX', name: 'Avalanche', cat: 'crypto' },
+        { symbol: 'DOGE', name: 'Dogecoin', cat: 'crypto' },
+        { symbol: 'LINK', name: 'Chainlink', cat: 'crypto' },
+        { symbol: 'SUI', name: 'Sui Network', cat: 'crypto' },
+        { symbol: 'NVDA', name: 'NVIDIA Corp.', cat: 'stocks' },
+        { symbol: 'AAPL', name: 'Apple Inc.', cat: 'stocks' },
+        { symbol: 'MSFT', name: 'Microsoft Corp.', cat: 'stocks' },
+        { symbol: 'TSLA', name: 'Tesla Inc.', cat: 'stocks' },
+        { symbol: 'AMZN', name: 'Amazon.com', cat: 'stocks' },
+        { symbol: 'GOOGL', name: 'Alphabet Inc.', cat: 'stocks' },
+        { symbol: 'META', name: 'Meta Platforms', cat: 'stocks' },
+        { symbol: 'AMD', name: 'Advanced Micro Devices', cat: 'stocks' },
+        { symbol: 'PLTR', name: 'Palantir Technologies', cat: 'stocks' },
+        { symbol: 'COIN', name: 'Coinbase Global', cat: 'stocks' },
+        { symbol: 'NFLX', name: 'Netflix Inc.', cat: 'stocks' },
+        { symbol: 'JPM', name: 'JPMorgan Chase', cat: 'stocks' },
+        { symbol: 'SPY', name: 'SPDR S&P 500 ETF', cat: 'etf' },
+        { symbol: 'QQQ', name: 'Invesco QQQ Trust', cat: 'etf' },
+        { symbol: 'GLD', name: 'SPDR Gold Trust', cat: 'etf' },
+        { symbol: 'XAU/USD', name: 'Gold Spot', cat: 'commodities' },
+        { symbol: 'EUR/USD', name: 'Euro / US Dollar', cat: 'forex' }
+    ],
+    init() {
+        window.addEventListener('keydown', (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                this.toggle();
+            } else if (e.key === '/' && !this.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement && document.activeElement.tagName) || '')) {
+                e.preventDefault();
+                this.openPalette();
+            } else if (e.key === 'Escape' && this.open) {
+                this.open = false;
+            }
+        });
+        window.addEventListener('open-command-palette', () => this.openPalette());
+    },
+    toggle() {
+        this.open ? (this.open = false) : this.openPalette();
+    },
+    openPalette() {
+        this.open = true;
+        this.query = '';
+        this.selectedIdx = 0;
+        this.$nextTick(() => { if (this.$refs.cmdInput) this.$refs.cmdInput.focus(); });
+    },
+    get results() {
+        const q = (this.query || '').trim().toLowerCase();
+        const actItems = this.actions.filter(a => !q || a.label.toLowerCase().includes(q) || a.sub.toLowerCase().includes(q));
+        const astItems = this.assets
+            .filter(a => !q || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q) || a.cat.toLowerCase().includes(q))
+            .slice(0, q ? 12 : 8)
+            .map(a => ({
+                label: a.symbol,
+                sub: a.name + ' · ' + a.cat.toUpperCase(),
+                url: '/webtrade/app?symbol=' + encodeURIComponent(a.symbol),
+                group: 'Markets',
+                kind: 'asset',
+                symbol: a.symbol,
+                cat: a.cat
+            }));
+        return [...(q ? astItems : actItems.slice(0, 4)), ...(q ? actItems : astItems)];
+    },
+    move(dir) {
+        const len = this.results.length;
+        if (!len) return;
+        this.selectedIdx = (this.selectedIdx + dir + len) % len;
+    },
+    go(item) {
+        const target = item || this.results[this.selectedIdx];
+        if (target && target.url) {
+            this.open = false;
+            window.location.href = target.url;
+        }
+    }
+}"
+     x-show="open"
+     x-cloak
+     @click.self="open = false"
+     class="fixed inset-0 z-[120] flex items-start justify-center pt-[12vh] px-4 bg-black/55 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl bg-white dark:bg-[#121418] border border-black/[0.08] dark:border-white/[0.1] shadow-2xl overflow-hidden">
+        <!-- Search Bar -->
+        <div class="flex items-center px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08] gap-3">
+            <svg class="w-4 h-4 text-content-tertiary shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+            <input x-ref="cmdInput"
+                   type="text"
+                   x-model="query"
+                   @input="selectedIdx = 0"
+                   @keydown.down.prevent="move(1)"
+                   @keydown.up.prevent="move(-1)"
+                   @keydown.enter.prevent="go()"
+                   placeholder="Jump to market (BTC, NVDA, SPY) or action (Deposit, Withdraw)..."
+                   class="w-full bg-transparent text-sm text-content-primary dark:text-white placeholder:text-content-tertiary outline-none" />
+            <kbd class="hidden sm:inline-flex px-1.5 py-0.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-[10px] font-mono text-content-tertiary">ESC</kbd>
+        </div>
+
+        <!-- Results List -->
+        <div class="max-h-[52vh] overflow-y-auto p-2 space-y-1">
+            <template x-for="(item, idx) in results" :key="item.group + item.label">
+                <button type="button"
+                        @click="go(item)"
+                        @mouseenter="selectedIdx = idx"
+                        :class="selectedIdx === idx ? 'bg-primary/10 text-primary dark:text-primary-light' : 'text-content-primary dark:text-slate-200 hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'"
+                        class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition cursor-pointer">
+                    <div class="flex items-center space-x-3 min-w-0">
+                        <template x-if="item.kind === 'asset'">
+                            <span class="shrink-0" x-html="typeof getInstrumentLogo === 'function' ? getInstrumentLogo(item.symbol, item.cat, 'w-7 h-7') : ''"></span>
+                        </template>
+                        <template x-if="item.kind === 'action'">
+                            <div class="w-7 h-7 rounded-lg bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center shrink-0">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                            </div>
+                        </template>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold truncate" x-text="item.label"></div>
+                            <div class="text-[11px] text-content-secondary dark:text-neutral-400 truncate" x-text="item.sub"></div>
+                        </div>
+                    </div>
+                    <span class="text-[10px] font-mono uppercase tracking-wider text-content-tertiary shrink-0" x-text="item.group"></span>
+                </button>
+            </template>
+            <div x-show="results.length === 0" class="py-8 text-center text-xs text-content-tertiary">
+                No matching markets or actions.
+            </div>
+        </div>
+
+        <!-- Keyboard Hints Footer -->
+        <div class="px-4 py-2 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[10px] text-content-tertiary font-mono">
+            <span>&uarr;&darr; Navigate &bull; &crarr; Open</span>
+            <span>Mainstreet Quick Jump</span>
+        </div>
+    </div>
+</div>

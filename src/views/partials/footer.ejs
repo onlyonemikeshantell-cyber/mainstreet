@@ -121,7 +121,7 @@
                 </div>
                 <div class="flex items-center space-x-2 text-[10px] uppercase font-mono tracking-wider text-[#86868b] dark:text-[#6e6e73]">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    <span>Systems Operational &bull; US-NY-01</span>
+                    <span>All Systems Operational</span>
                 </div>
             </div>
         </div>
@@ -193,6 +193,9 @@ _smartsupp.variables = {
     <div class="lg:hidden h-14"></div>
     <% } %>
 
+<% if (typeof user !== 'undefined' && user) { %>
+<%- include('./command-palette') %>
+<% } %>
 <%- include('./ui-dialogs') %>
 </body>
 </html>

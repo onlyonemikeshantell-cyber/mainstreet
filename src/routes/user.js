@@ -258,6 +258,8 @@ router.get('/dashboard', (req, res) => {
     retirementAccount.equity = dynamicRetEquity;
   }
 
+  const depositGateways = db.prepare('SELECT * FROM payment_gateways WHERE is_active = 1 ORDER BY id ASC').all();
+
   res.render('app/dashboard', {
     title: 'Trader Dashboard | Mainstreet Capital Exchange',
     user,
@@ -277,7 +279,8 @@ router.get('/dashboard', (req, res) => {
     dividendRates: STOCK_DIVIDEND_RATES,
     estimatedAnnualDividends: +estimatedAnnualDividends.toFixed(2),
     totalPnL: totalPnL.toFixed(2),
-    livePrices: getLivePrices()
+    livePrices: getLivePrices(),
+    depositGateways
   });
 });
 

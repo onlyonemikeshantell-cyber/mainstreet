@@ -1,4 +1,5 @@
 <%- include('../partials/header') %>
+<script src="/js/qrcode-local.js"></script>
 
 <script>
 function dashboardPortfolioApp() {
@@ -99,8 +100,17 @@ function dashboardPortfolioApp() {
         hazardCountdown: 6,
         hazardTimerInterval: null,
         liquidatingAll: false,
+        scrubIndex: null,
+        cashierDrawerOpen: false,
+        cashierGateways: <%- safeJson(typeof depositGateways !== 'undefined' ? depositGateways : []) %>,
+        cashierSelectedGw: null,
+        cashierAmount: 500,
+        cashierTxHash: '',
+        cashierCopied: false,
+        cashierSubmitting: false,
 
         init() {
+            this.cashierSelectedGw = (this.cashierGateways || []).find(g => (g.currency || 'USD') !== 'USD') || (this.cashierGateways && this.cashierGateways[0]) || null;
             this.recalcPortfolioNetWorth();
             this.fetchLiveMarketRates();
             setInterval(() => this.fetchLiveMarketRates(), 4000);
@@ -579,21 +589,79 @@ function dashboardPortfolioApp() {
             return pts;
         },
 
-        get chartSvgPath() {
+        get chartCoords() {
             const pts = this.chartPoints;
+            if (!pts || !pts.length) return [];
             const min = Math.min(...pts) * 0.98;
             const max = Math.max(...pts) * 1.02;
             const range = (max - min) || 1;
             const width = 800;
             const height = 220;
-            
-            const coords = pts.map((p, idx) => {
-                const x = (idx / (pts.length - 1)) * width;
-                const y = height - ((p - min) / range) * (height - 30) - 15;
-                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            const tf = this.chartTimeframe || '30D';
+            const totalDays = tf === '7D' ? 6 : (tf === '30D' ? 29 : (tf === '90D' ? 89 : 364));
+            const firstVal = pts[0] || 0;
+            const now = Date.now();
+            return pts.map((val, idx) => {
+                const ratio = pts.length > 1 ? idx / (pts.length - 1) : 1;
+                const x = +(ratio * width).toFixed(1);
+                const y = +(height - ((val - min) / range) * (height - 30) - 15).toFixed(1);
+                const daysAgo = Math.round((1 - ratio) * totalDays);
+                const d = new Date(now - daysAgo * 86400000);
+                const label = daysAgo === 0 ? 'Today (Live)' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: tf === '1Y' ? '2-digit' : undefined });
+                const deltaAmt = +(val - firstVal).toFixed(2);
+                const deltaPct = firstVal > 0 ? +((deltaAmt / firstVal) * 100).toFixed(2) : 0;
+                return { x, y, val, label, deltaAmt, deltaPct };
             });
-            
-            return 'M ' + coords.join(' L ');
+        },
+
+        get activeScrubPoint() {
+            const coords = this.chartCoords;
+            if (this.scrubIndex === null || this.scrubIndex < 0 || this.scrubIndex >= coords.length) return null;
+            return coords[this.scrubIndex];
+        },
+
+        get displayedPortfolioVal() {
+            return this.activeScrubPoint ? this.activeScrubPoint.val : this.livePortfolioValuation;
+        },
+
+        get cashierIsCrypto() {
+            return this.cashierSelectedGw && ((this.cashierSelectedGw.currency || 'USD').toUpperCase() !== 'USD');
+        },
+
+        get cashierQrSrc() {
+            if (!this.cashierIsCrypto || !this.cashierSelectedGw?.address) return '';
+            return typeof window.generateLocalQrDataUrl === 'function' ? window.generateLocalQrDataUrl(this.cashierSelectedGw.address) : '';
+        },
+
+        onChartScrub(e, el) {
+            const coords = this.chartCoords;
+            if (!coords.length || !el) return;
+            const rect = el.getBoundingClientRect();
+            const clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+            const relX = Math.max(0, Math.min(1, (clientX - rect.left) / (rect.width || 1)));
+            this.scrubIndex = Math.round(relX * (coords.length - 1));
+        },
+
+        clearChartScrub() {
+            this.scrubIndex = null;
+        },
+
+        copyCashierAddress() {
+            const addr = this.cashierSelectedGw?.address || '';
+            if (!addr) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(addr).then(() => {
+                    this.cashierCopied = true;
+                    if (window.showToast) window.showToast('Deposit address copied!', 'success');
+                    setTimeout(() => { this.cashierCopied = false; }, 2200);
+                }).catch(() => {});
+            }
+        },
+
+        get chartSvgPath() {
+            const coords = this.chartCoords;
+            if (!coords.length) return 'M 0,110 L 800,110';
+            return 'M ' + coords.map(c => `${c.x},${c.y}`).join(' L ');
         },
 
         get chartSvgArea() {
@@ -1131,33 +1199,44 @@ function dashboardPortfolioApp() {
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <div class="flex items-center space-x-2">
-                        <span class="text-[11px] font-mono font-medium text-content-tertiary uppercase tracking-wider">Total Portfolio Value</span>
+                        <span class="text-[11px] font-mono font-medium text-content-tertiary uppercase tracking-wider"
+                              x-text="activeScrubPoint ? ('Snapshot · ' + activeScrubPoint.label) : 'Total Portfolio Value'">Total Portfolio Value</span>
                         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold"
-                              :class="portfolioChangeAmount >= 0 ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'">
-                            <span class="w-1.5 h-1.5 rounded-full" :class="portfolioChangeAmount >= 0 ? 'bg-emerald-400' : 'bg-rose-400'"></span>
-                            <span x-text="'LIVE ' + changeTimeframe.toUpperCase()">LIVE 24H</span>
+                              :class="(activeScrubPoint ? activeScrubPoint.deltaAmt : portfolioChangeAmount) >= 0 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'">
+                            <span class="w-1.5 h-1.5 rounded-full" :class="(activeScrubPoint ? activeScrubPoint.deltaAmt : portfolioChangeAmount) >= 0 ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                            <span x-text="activeScrubPoint ? (chartTimeframe + ' SCRUB') : ('LIVE ' + changeTimeframe.toUpperCase())">LIVE 24H</span>
                         </span>
                     </div>
                     <div class="flex items-baseline space-x-3 mt-1">
                         <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-content-primary font-numeral tracking-tight transition-colors duration-300"
-                            :class="valFlashClass"
-                            x-text="'$' + livePortfolioValuation.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></h1>
-                        <span class="text-sm sm:text-base font-bold font-mono transition-colors duration-300"
-                              :class="portfolioChangeAmount >= 0 ? 'text-gain' : 'text-loss'">
-                            <span x-html="portfolioChangeAmount >= 0 ? '&#9650;' : '&#9660;'"></span>
-                            <span x-text="(portfolioChangeAmount >= 0 ? '+' : '') + portfolioChangePct + '%'"></span>
-                            <span class="text-content-tertiary text-xs font-normal font-sans"
-                                  x-text="'(' + (portfolioChangeAmount >= 0 ? '+$' : '-$') + Math.abs(portfolioChangeAmount).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ')'"></span>
-                        </span>
+                            :class="activeScrubPoint ? '' : valFlashClass"
+                            x-text="'$' + displayedPortfolioVal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></h1>
+                        <template x-if="!activeScrubPoint">
+                            <span class="text-sm sm:text-base font-bold font-mono transition-colors duration-300"
+                                  :class="portfolioChangeAmount >= 0 ? 'text-gain' : 'text-loss'">
+                                <span x-html="portfolioChangeAmount >= 0 ? '&#9650;' : '&#9660;'"></span>
+                                <span x-text="(portfolioChangeAmount >= 0 ? '+' : '') + portfolioChangePct + '%'"></span>
+                                <span class="text-content-tertiary text-xs font-normal font-sans"
+                                      x-text="'(' + (portfolioChangeAmount >= 0 ? '+$' : '-$') + Math.abs(portfolioChangeAmount).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ')'"></span>
+                            </span>
+                        </template>
+                        <template x-if="activeScrubPoint">
+                            <span class="text-sm sm:text-base font-bold font-numeral"
+                                  :class="activeScrubPoint.deltaAmt >= 0 ? 'text-gain' : 'text-loss'">
+                                <span x-text="(activeScrubPoint.deltaPct >= 0 ? '+' : '') + activeScrubPoint.deltaPct + '%'"></span>
+                                <span class="text-content-tertiary text-xs font-normal font-sans"
+                                      x-text="'(' + (activeScrubPoint.deltaAmt >= 0 ? '+$' : '-$') + Math.abs(activeScrubPoint.deltaAmt).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ')'"></span>
+                            </span>
+                        </template>
                     </div>
                 </div>
 
                 <!-- Focused Primary Action Buttons -->
                 <div class="flex items-center space-x-2.5 flex-wrap gap-y-2">
-                    <a href="/deposit" class="px-5 py-2.5 rounded-xl bg-gain hover:bg-gain/90 text-white font-bold text-xs shadow-sm shadow-gain/20 transition flex items-center space-x-1.5">
+                    <button type="button" @click="cashierDrawerOpen = true" class="px-5 py-2.5 rounded-xl bg-gain hover:bg-gain/90 text-white font-bold text-xs shadow-sm shadow-gain/20 transition flex items-center space-x-1.5 cursor-pointer">
                         <span class="text-sm font-bold leading-none">+</span>
                         <span>Deposit</span>
-                    </a>
+                    </button>
                     <a href="/webtrade/app" class="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs shadow-sm shadow-primary/20 transition flex items-center space-x-1.5">
                         <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg>
                         <span>Trade</span>
@@ -1184,8 +1263,12 @@ function dashboardPortfolioApp() {
                     </div>
                 </div>
 
-                <div class="w-full relative h-[150px] overflow-hidden rounded-2xl bg-surface-overlay/20 border border-surface-border/40 p-1.5">
-                    <svg viewBox="0 0 800 200" class="w-full h-full overflow-visible" preserveAspectRatio="none">
+                <div @mousemove="onChartScrub($event, $el)"
+                     @touchmove.prevent="onChartScrub($event, $el)"
+                     @mouseleave="clearChartScrub()"
+                     @touchend="clearChartScrub()"
+                     class="w-full relative h-[155px] overflow-hidden rounded-2xl bg-surface-overlay/20 border border-surface-border/40 p-1.5 cursor-crosshair select-none touch-pan-y">
+                    <svg viewBox="0 0 800 220" class="w-full h-full overflow-visible" preserveAspectRatio="none">
                         <defs>
                             <linearGradient id="equityGradientSimple" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="0%" stop-color="#0284c7" stop-opacity="0.25" />
@@ -1194,7 +1277,17 @@ function dashboardPortfolioApp() {
                         </defs>
                         <path :d="chartSvgArea" fill="url(#equityGradientSimple)" class="transition-all duration-500" />
                         <path :d="chartSvgPath" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="transition-all duration-500" />
+                        <template x-if="activeScrubPoint">
+                            <g>
+                                <line :x1="activeScrubPoint.x" y1="0" :x2="activeScrubPoint.x" y2="220" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="4 4" stroke-opacity="0.65" />
+                                <circle :cx="activeScrubPoint.x" :cy="activeScrubPoint.y" r="10" fill="#0284c7" fill-opacity="0.18" />
+                                <circle :cx="activeScrubPoint.x" :cy="activeScrubPoint.y" r="5" fill="#0284c7" stroke="#ffffff" stroke-width="2" />
+                            </g>
+                        </template>
                     </svg>
+                    <div x-show="!activeScrubPoint" class="pointer-events-none absolute bottom-2 right-3 text-[10px] font-mono text-content-tertiary/80">
+                        Hover or drag chart to inspect
+                    </div>
                 </div>
             </div>
 
@@ -2950,6 +3043,116 @@ function dashboardPortfolioApp() {
                 </div>
             </template>
 
+        </div>
+    </div>
+    <!-- ==========================================
+         SLIDE-OVER QUICK CASHIER DRAWER
+         ========================================== -->
+    <div x-show="cashierDrawerOpen"
+         x-cloak
+         @keydown.escape.window="cashierDrawerOpen = false"
+         @click.self="cashierDrawerOpen = false"
+         class="fixed inset-0 z-[110] flex justify-end bg-black/55 backdrop-blur-sm">
+        <div class="w-full max-w-md bg-white dark:bg-[#121418] h-full shadow-2xl border-l border-black/[0.08] dark:border-white/[0.1] flex flex-col overflow-hidden">
+            <!-- Drawer Header -->
+            <div class="px-6 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between shrink-0">
+                <div>
+                    <h3 class="text-base font-bold text-content-primary dark:text-white">Quick Deposit Cashier</h3>
+                    <p class="text-[11px] text-content-secondary dark:text-neutral-400">Zero deposit fees &bull; Direct on-chain credit</p>
+                </div>
+                <button type="button" @click="cashierDrawerOpen = false" class="p-1.5 rounded-lg hover:bg-surface-overlay text-content-secondary hover:text-content-primary transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Drawer Body -->
+            <div class="flex-1 overflow-y-auto p-6 space-y-5">
+                <!-- Asset Selector Grid -->
+                <div class="space-y-2">
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-content-secondary">Select Custody Asset</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <template x-for="gw in cashierGateways" :key="gw.id">
+                            <button type="button"
+                                    @click="cashierSelectedGw = gw"
+                                    :class="cashierSelectedGw && cashierSelectedGw.id === gw.id ? 'border-primary bg-primary/[0.07] ring-1 ring-primary' : 'border-surface-border bg-surface-overlay/50 dark:bg-[#1A1D23] hover:border-primary/40'"
+                                    class="p-2.5 rounded-xl border text-left transition flex items-center space-x-2.5 cursor-pointer">
+                                <span class="shrink-0" x-html="(gw.currency || 'USD').toUpperCase() === 'USD' ? '<div class=\'w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-xs\'>$</div>' : (typeof getInstrumentLogo === 'function' ? getInstrumentLogo(gw.currency, 'crypto', 'w-7 h-7') : '')"></span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-content-primary dark:text-white truncate" x-text="gw.currency"></div>
+                                    <div class="text-[10px] text-content-secondary truncate" x-text="gw.network || 'Mainnet'"></div>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- QR & Address Preview -->
+                <template x-if="cashierSelectedGw">
+                    <div class="p-4 rounded-2xl bg-surface-overlay/70 dark:bg-[#1A1D23] border border-surface-border space-y-4">
+                        <div x-show="cashierIsCrypto && cashierQrSrc" class="flex justify-center">
+                            <div class="p-2.5 bg-white rounded-xl border border-surface-border shadow-xs">
+                                <img :src="cashierQrSrc" alt="Deposit QR" class="w-32 h-32 object-contain" />
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between text-[11px]">
+                                <span class="font-semibold text-content-secondary uppercase" x-text="cashierIsCrypto ? (cashierSelectedGw.currency + ' Custody Address') : 'Wire Instructions'"></span>
+                                <span class="text-emerald-600 dark:text-emerald-400 font-mono font-semibold" x-text="cashierSelectedGw.network"></span>
+                            </div>
+                            <div class="p-3 rounded-xl bg-white dark:bg-black/30 border border-surface-border font-mono text-[11px] font-bold text-content-primary dark:text-white break-all select-all"
+                                 x-text="cashierSelectedGw.address"></div>
+                            <button type="button" x-show="cashierIsCrypto" @click="copyCashierAddress()"
+                                    class="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs transition flex items-center justify-center space-x-1.5 cursor-pointer">
+                                <span x-text="cashierCopied ? 'Copied!' : 'Copy Custody Address'"></span>
+                            </button>
+                            <a x-show="!cashierIsCrypto" href="/contact" class="block w-full text-center py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs transition">
+                                Contact Customer Service &rarr;
+                            </a>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Quick Submit Form -->
+                <form action="/deposit" method="POST" @submit="cashierSubmitting = true" class="space-y-4">
+                    <input type="hidden" name="_token" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
+                    <input type="hidden" name="gateway_id" :value="cashierSelectedGw ? cashierSelectedGw.id : ''" />
+
+                    <div class="space-y-2">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-content-secondary">Amount (USD) *</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-content-tertiary font-mono">$</span>
+                            <input type="number" step="any" name="amount" x-model="cashierAmount" required :min="cashierSelectedGw ? (cashierSelectedGw.min_deposit || 50) : 50"
+                                   class="w-full bg-white dark:bg-black/30 border border-surface-border text-content-primary dark:text-white rounded-xl pl-7 pr-4 py-2.5 text-sm font-bold font-mono outline-none focus:border-primary" />
+                        </div>
+                        <div class="flex gap-1.5">
+                            <template x-for="p in [100, 500, 1000, 2500]" :key="p">
+                                <button type="button" @click="cashierAmount = p"
+                                        :class="Number(cashierAmount) === p ? 'bg-primary text-white border-primary' : 'bg-surface-overlay dark:bg-[#1A1D23] text-content-secondary border-surface-border'"
+                                        class="flex-1 py-1.5 rounded-lg border text-[11px] font-mono font-semibold transition cursor-pointer"
+                                        x-text="'$' + p"></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div x-show="cashierIsCrypto" class="space-y-1.5">
+                        <label class="block text-[11px] font-semibold text-content-secondary">Transaction Hash (TXID)</label>
+                        <input type="text" name="tx_hash" x-model="cashierTxHash" placeholder="Paste TX hash after sending (recommended)"
+                               class="w-full bg-white dark:bg-black/30 border border-surface-border text-content-primary dark:text-white rounded-xl px-3.5 py-2.5 text-xs font-mono outline-none focus:border-primary" />
+                    </div>
+
+                    <button type="submit" :disabled="cashierSubmitting || !cashierSelectedGw"
+                            class="w-full py-3 rounded-xl bg-gain hover:bg-gain/90 text-white font-bold text-xs shadow-md transition cursor-pointer disabled:opacity-60">
+                        <span x-text="cashierSubmitting ? 'Submitting &amp; Verifying...' : (cashierIsCrypto ? 'Confirm Deposit &amp; Verify On-Chain &rarr;' : 'Submit Wire Request &rarr;')"></span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Drawer Footer Links -->
+            <div class="px-6 py-3.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.02] flex items-center justify-between text-xs shrink-0">
+                <a href="/deposit" class="font-semibold text-primary hover:underline">Full Deposit Desk &rarr;</a>
+                <a href="/withdraw" class="font-semibold text-content-secondary hover:text-content-primary transition">Withdraw Funds &rarr;</a>
+            </div>
         </div>
     </div>
 </section>

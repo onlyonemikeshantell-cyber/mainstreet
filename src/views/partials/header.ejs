@@ -128,13 +128,34 @@
             background: #94A3B8;
         }
 
-        /* High-End Fintech Tabular Numeral Typography (Plus Jakarta Sans & Outfit) */
-        .font-numeral,
-        .font-mono {
-            font-family: 'Plus Jakarta Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        /* High-End Fintech Tabular Numeral & True Monospace Discipline */
+        .font-numeral {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
             font-feature-settings: 'tnum' 1, 'lnum' 1, 'zero' 1;
             font-variant-numeric: tabular-nums lining-nums;
             letter-spacing: -0.02em;
+        }
+        .font-mono {
+            font-family: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        /* Coherent 3-Tier Surface Tokens & Mobile Chat Widget Safe Clearance */
+        :root {
+            --ms-canvas: #F5F5F7;
+            --ms-surface: #FFFFFF;
+            --ms-elevated: #ECEEF2;
+        }
+        html.dark {
+            --ms-canvas: #090A0C;
+            --ms-surface: #121418;
+            --ms-elevated: #1A1D23;
+        }
+        @media (max-width: 1023px) {
+            #chat-application,
+            iframe[title*="Smartsupp"],
+            .smartsupp-widget {
+                bottom: 76px !important;
+            }
         }
 
         /* Glassmorphism Styles */
@@ -550,10 +571,43 @@
                     </div>
 
                     <% if (user) { %>
-                        <!-- Authenticated Institutional System Status: subtle, only on wide screens -->
-                        <div class="hidden 2xl:flex items-center space-x-2 px-3 py-1 rounded-full bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.08] text-[11px] font-mono whitespace-nowrap shrink-0">
-                            <span class="w-1.5 h-1.5 rounded-full bg-gain"></span>
-                            <span class="text-content-secondary dark:text-neutral-400">Live &bull; 8.4ms</span>
+                        <!-- Real-Time Market Session Indicator + ⌘K Command Palette Trigger -->
+                        <div class="hidden lg:flex items-center space-x-2 shrink-0">
+                            <button type="button"
+                                    @click="window.dispatchEvent(new CustomEvent('open-command-palette'))"
+                                    class="flex items-center space-x-2.5 px-3 py-1.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] border border-black/[0.06] dark:border-white/[0.08] text-xs text-content-secondary dark:text-neutral-400 transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+                                <span class="text-[11px] font-medium">Search markets &amp; actions</span>
+                                <kbd class="px-1.5 py-0.5 rounded bg-white/80 dark:bg-black/40 border border-black/[0.08] dark:border-white/[0.1] text-[10px] font-mono text-content-tertiary">⌘K</kbd>
+                            </button>
+                            <div x-data="{
+                                sessionLabel: '24/7 Crypto Live',
+                                isOpen: false,
+                                init() {
+                                    const check = () => {
+                                        try {
+                                            const now = new Date();
+                                            const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+                                            const d = et.getDay(), mins = et.getHours() * 60 + et.getMinutes();
+                                            if (d >= 1 && d <= 5 && mins >= 570 && mins < 960) {
+                                                this.sessionLabel = 'US Markets Open';
+                                                this.isOpen = true;
+                                            } else if (d >= 1 && d <= 5 && mins >= 240 && mins < 570) {
+                                                this.sessionLabel = 'Pre-Market · 24/7 Crypto';
+                                                this.isOpen = true;
+                                            } else {
+                                                this.sessionLabel = '24/7 Crypto Live';
+                                                this.isOpen = false;
+                                            }
+                                        } catch (e) {}
+                                    };
+                                    check();
+                                    setInterval(check, 60000);
+                                }
+                            }" class="hidden 2xl:flex items-center space-x-2 px-3 py-1 rounded-full bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.08] text-[11px] font-sans font-medium whitespace-nowrap shrink-0">
+                                <span class="w-1.5 h-1.5 rounded-full" :class="isOpen ? 'bg-gain' : 'bg-primary'"></span>
+                                <span class="text-content-secondary dark:text-neutral-400" x-text="sessionLabel">24/7 Crypto Live</span>
+                            </div>
                         </div>
 
                         <!-- Authenticated Trader Header Actions -->

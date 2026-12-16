@@ -19,8 +19,8 @@ module.exports = {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', '"Inter"', 'system-ui', 'sans-serif'],
         display: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'system-ui', 'sans-serif'],
         serif: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'system-ui', 'sans-serif'],
-        mono: ['"Plus Jakarta Sans"', '"Outfit"', '"SF Mono"', '"JetBrains Mono"', 'monospace'],
-        numeral: ['"Plus Jakarta Sans"', '"Outfit"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+        mono: ['"SF Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+        numeral: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
       },
       colors: {
         surface: {
@@ -66,9 +66,9 @@ module.exports = {
         'card': '0 1px 3px 0 rgba(0, 0, 0, 0.04)',
       },
       borderRadius: {
-        'apple': '22px',
-        'apple-lg': '28px',
-        'apple-xl': '34px',
+        'apple': '16px',
+        'apple-lg': '20px',
+        'apple-xl': '24px',
       },
       animation: {
         'ticker': 'tickerTapeScroll 40s linear infinite',

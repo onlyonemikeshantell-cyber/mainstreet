@@ -31,7 +31,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('BTC', 'crypto', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">BTC/USD</strong>
-                    <span class="font-medium text-amber-300" x-text="'$' + (rates['BTC']?.price || 83987.19).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$83,987.19</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['BTC']?.price || 83987.19).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$83,987.19</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['BTC']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['BTC']?.change24h || 0) >= 0 ? '+' : '') + (rates['BTC']?.change24h || 1.45) + '%'">+1.45%</span>
                 </div>
 
@@ -39,7 +39,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('ETH', 'crypto', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">ETH/USD</strong>
-                    <span class="font-medium text-indigo-300" x-text="'$' + (rates['ETH']?.price || 2476.25).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$2,476.25</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['ETH']?.price || 2476.25).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$2,476.25</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['ETH']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['ETH']?.change24h || 0) >= 0 ? '+' : '') + (rates['ETH']?.change24h || -0.85) + '%'">-0.85%</span>
                 </div>
 
@@ -47,7 +47,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('NVDA', 'stocks', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">NVDA</strong>
-                    <span class="font-medium text-emerald-300" x-text="'$' + (rates['NVDA']?.price || 219.12).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$219.12</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['NVDA']?.price || 219.12).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$219.12</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['NVDA']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['NVDA']?.change24h || 0) >= 0 ? '+' : '') + (rates['NVDA']?.change24h || 0.93) + '%'">+0.93%</span>
                 </div>
 
@@ -55,7 +55,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('AAPL', 'stocks', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">AAPL</strong>
-                    <span class="font-medium text-sky-300" x-text="'$' + (rates['AAPL']?.price || 324.64).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$324.64</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['AAPL']?.price || 324.64).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$324.64</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['AAPL']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['AAPL']?.change24h || 0) >= 0 ? '+' : '') + (rates['AAPL']?.change24h || 0.19) + '%'">+0.19%</span>
                 </div>
 
@@ -63,7 +63,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('TSLA', 'stocks', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">TSLA</strong>
-                    <span class="font-medium text-rose-300" x-text="'$' + (rates['TSLA']?.price || 377.66).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$377.66</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['TSLA']?.price || 377.66).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$377.66</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['TSLA']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['TSLA']?.change24h || 0) >= 0 ? '+' : '') + (rates['TSLA']?.change24h || 3.17) + '%'">+3.17%</span>
                 </div>
 
@@ -71,7 +71,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('XAU/USD', 'commodities', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">XAU/USD</strong>
-                    <span class="font-medium text-yellow-300" x-text="'$' + (rates['XAU/USD']?.price || 4372.60).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$4,372.60</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['XAU/USD']?.price || 4372.60).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$4,372.60</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['XAU/USD']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['XAU/USD']?.change24h || 0) >= 0 ? '+' : '') + (rates['XAU/USD']?.change24h || 0.06) + '%'">+0.06%</span>
                 </div>
 
@@ -79,7 +79,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('SOL', 'crypto', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">SOL/USD</strong>
-                    <span class="font-medium text-purple-300" x-text="'$' + (rates['SOL']?.price || 156.20).toFixed(2)">$156.20</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['SOL']?.price || 156.20).toFixed(2)">$156.20</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['SOL']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['SOL']?.change24h || 0) >= 0 ? '+' : '') + (rates['SOL']?.change24h || 2.30) + '%'">+2.30%</span>
                 </div>
 
@@ -87,7 +87,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('SPX500', 'indices', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">S&P 500</strong>
-                    <span class="font-medium text-slate-200" x-text="(rates['SPX500']?.price || 5480.00).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">5,480.00</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="(rates['SPX500']?.price || 5480.00).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">5,480.00</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['SPX500']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['SPX500']?.change24h || 0) >= 0 ? '+' : '') + (rates['SPX500']?.change24h || 0.65) + '%'">+0.65%</span>
                 </div>
 
@@ -95,7 +95,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('EUR/USD', 'forex', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">EUR/USD</strong>
-                    <span class="font-medium text-cyan-300" x-text="(rates['EUR/USD']?.price || 1.1596).toFixed(4)">1.1596</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="(rates['EUR/USD']?.price || 1.1596).toFixed(4)">1.1596</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['EUR/USD']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['EUR/USD']?.change24h || 0) >= 0 ? '+' : '') + (rates['EUR/USD']?.change24h || 0.15) + '%'">+0.15%</span>
                 </div>
 
@@ -103,7 +103,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('US30', 'indices', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">DOW 30</strong>
-                    <span class="font-medium text-blue-300" x-text="(rates['US30']?.price || 42850).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">42,850.00</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="(rates['US30']?.price || 42850).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">42,850.00</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['US30']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['US30']?.change24h || 0) >= 0 ? '+' : '') + (rates['US30']?.change24h || 0.45) + '%'">+0.45%</span>
                 </div>
 
@@ -115,7 +115,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('BTC', 'crypto', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">BTC/USD</strong>
-                    <span class="font-medium text-amber-300" x-text="'$' + (rates['BTC']?.price || 83987.19).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$83,987.19</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['BTC']?.price || 83987.19).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$83,987.19</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['BTC']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['BTC']?.change24h || 0) >= 0 ? '+' : '') + (rates['BTC']?.change24h || 1.45) + '%'">+1.45%</span>
                 </div>
 
@@ -123,7 +123,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('ETH', 'crypto', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">ETH/USD</strong>
-                    <span class="font-medium text-indigo-300" x-text="'$' + (rates['ETH']?.price || 2476.25).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$2,476.25</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['ETH']?.price || 2476.25).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$2,476.25</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['ETH']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['ETH']?.change24h || 0) >= 0 ? '+' : '') + (rates['ETH']?.change24h || -0.85) + '%'">-0.85%</span>
                 </div>
 
@@ -131,7 +131,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('NVDA', 'stocks', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">NVDA</strong>
-                    <span class="font-medium text-emerald-300" x-text="'$' + (rates['NVDA']?.price || 219.12).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$219.12</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['NVDA']?.price || 219.12).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$219.12</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['NVDA']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['NVDA']?.change24h || 0) >= 0 ? '+' : '') + (rates['NVDA']?.change24h || 0.93) + '%'">+0.93%</span>
                 </div>
 
@@ -139,7 +139,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('AAPL', 'stocks', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">AAPL</strong>
-                    <span class="font-medium text-sky-300" x-text="'$' + (rates['AAPL']?.price || 324.64).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$324.64</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['AAPL']?.price || 324.64).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$324.64</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['AAPL']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['AAPL']?.change24h || 0) >= 0 ? '+' : '') + (rates['AAPL']?.change24h || 0.19) + '%'">+0.19%</span>
                 </div>
 
@@ -147,7 +147,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('TSLA', 'stocks', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">TSLA</strong>
-                    <span class="font-medium text-rose-300" x-text="'$' + (rates['TSLA']?.price || 377.66).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$377.66</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['TSLA']?.price || 377.66).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$377.66</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['TSLA']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['TSLA']?.change24h || 0) >= 0 ? '+' : '') + (rates['TSLA']?.change24h || 3.17) + '%'">+3.17%</span>
                 </div>
 
@@ -155,7 +155,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('XAU/USD', 'commodities', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">XAU/USD</strong>
-                    <span class="font-medium text-yellow-300" x-text="'$' + (rates['XAU/USD']?.price || 4372.60).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$4,372.60</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['XAU/USD']?.price || 4372.60).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$4,372.60</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['XAU/USD']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['XAU/USD']?.change24h || 0) >= 0 ? '+' : '') + (rates['XAU/USD']?.change24h || 0.06) + '%'">+0.06%</span>
                 </div>
 
@@ -163,7 +163,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('SOL', 'crypto', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">SOL/USD</strong>
-                    <span class="font-medium text-purple-300" x-text="'$' + (rates['SOL']?.price || 156.20).toFixed(2)">$156.20</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="'$' + (rates['SOL']?.price || 156.20).toFixed(2)">$156.20</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['SOL']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['SOL']?.change24h || 0) >= 0 ? '+' : '') + (rates['SOL']?.change24h || 2.30) + '%'">+2.30%</span>
                 </div>
 
@@ -171,7 +171,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('SPX500', 'indices', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">S&P 500</strong>
-                    <span class="font-medium text-slate-200" x-text="(rates['SPX500']?.price || 5480.00).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">5,480.00</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="(rates['SPX500']?.price || 5480.00).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">5,480.00</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['SPX500']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['SPX500']?.change24h || 0) >= 0 ? '+' : '') + (rates['SPX500']?.change24h || 0.65) + '%'">+0.65%</span>
                 </div>
 
@@ -179,7 +179,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('EUR/USD', 'forex', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">EUR/USD</strong>
-                    <span class="font-medium text-cyan-300" x-text="(rates['EUR/USD']?.price || 1.1596).toFixed(4)">1.1596</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="(rates['EUR/USD']?.price || 1.1596).toFixed(4)">1.1596</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['EUR/USD']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['EUR/USD']?.change24h || 0) >= 0 ? '+' : '') + (rates['EUR/USD']?.change24h || 0.15) + '%'">+0.15%</span>
                 </div>
 
@@ -187,7 +187,7 @@
                 <div class="flex items-center space-x-2 shrink-0 cursor-pointer hover:opacity-80 transition-opacity">
                     <span class="w-4 h-4 shrink-0 inline-flex items-center" x-html="getInstrumentLogo('US30', 'indices', 'w-4 h-4')"></span>
                     <strong class="text-[#f5f5f7] font-medium tracking-tight">DOW 30</strong>
-                    <span class="font-medium text-blue-300" x-text="(rates['US30']?.price || 42850).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">42,850.00</span>
+                    <span class="font-medium text-[#f5f5f7] font-numeral" x-text="(rates['US30']?.price || 42850).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">42,850.00</span>
                     <span class="text-[11px] px-1.5 py-0.5 rounded-full font-medium" :class="(rates['US30']?.change24h || 0) >= 0 ? 'bg-gain/20 text-gain' : 'bg-loss/20 text-loss'" x-text="((rates['US30']?.change24h || 0) >= 0 ? '+' : '') + (rates['US30']?.change24h || 0.45) + '%'">+0.45%</span>
                 </div>
 
@@ -1953,16 +1953,17 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </div>
 
                                 <div class="min-w-0">
-                                    <div class="flex items-center space-x-2 flex-wrap">
+                                    <div class="flex items-center space-x-1.5">
                                         <h4 class="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] text-sm truncate" x-text="m.name"></h4>
-                                        <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-[#D4A038]/15 text-[#D4A038] tracking-wider uppercase">VERIFIED</span>
-                                        <span class="px-2 py-0.5 rounded-full text-[9px] font-medium bg-black/[0.04] dark:bg-white/[0.08] text-[#86868b] dark:text-[#a1a1a6]" x-text="m.category"></span>
+                                        <svg class="w-3.5 h-3.5 text-[#D4A038] shrink-0" fill="currentColor" viewBox="0 0 20 20" title="Verified Strategy"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
                                     </div>
                                     
                                     <p class="text-[11px] text-[#86868b] dark:text-[#a1a1a6] truncate font-normal mt-0.5 flex items-center space-x-1.5">
                                         <span x-text="m.strategy"></span>
-                                        <span>&bull;</span>
-                                        <span class="font-bold text-primary dark:text-primary-light font-numeral tracking-tight" x-text="Number(m.winRate).toFixed(1) + '% Win Rate'"></span>
+                                        <span>&middot;</span>
+                                        <span x-text="m.category"></span>
+                                        <span>&middot;</span>
+                                        <span class="font-semibold text-primary dark:text-primary-light font-numeral tracking-tight" x-text="Number(m.winRate).toFixed(1) + '% Win'"></span>
                                     </p>
 
                                     <!-- Constituent mini-logos -->
