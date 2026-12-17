@@ -98,14 +98,18 @@ function publicCopyTradingApp() {
             };
         },
 
-        getCommentIcon(comment) {
-            const raw = comment && comment.author_avatar ? String(comment.author_avatar).trim() : '';
-            if (raw && !raw.startsWith('http') && !raw.startsWith('/')) {
-                return raw;
-            }
-            const icons = ['🛡️', '📊', '💎', '⚡', '🚀', '🏛️', '📈', '🤖', '🌏', '🥇'];
-            const idx = Math.abs(Number(comment && comment.id ? comment.id : 0)) % icons.length;
-            return icons[idx];
+        getMasterRating(masterId) {
+            if (!masterId) return this.commentStats.avg;
+            const list = this.comments.filter(c => String(c.master_id) === String(masterId));
+            if (!list.length) return this.commentStats.avg;
+            const sum = list.reduce((acc, c) => acc + (Number(c.rating) || 5), 0);
+            return (sum / list.length).toFixed(1);
+        },
+
+        getAuthorInitials(name) {
+            const parts = String(name || 'MC').trim().split(/\s+/).filter(Boolean);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            return (parts[0] || 'MC').slice(0, 2).toUpperCase();
         },
 
         formatDate(dtStr) {
@@ -217,7 +221,7 @@ function publicCopyTradingApp() {
 }
 </script>
 
-<div x-data="publicCopyTradingApp()">
+<div x-data="publicCopyTradingApp()" @keydown.escape.window="historyModal = false">
     
     <!-- Hero Section -->
     <section class="py-20 bg-[#f5f5f7] dark:bg-[#000000] border-b border-black/[0.06] dark:border-white/[0.08] transition-colors duration-200">
@@ -290,12 +294,15 @@ function publicCopyTradingApp() {
                         <div class="space-y-3.5">
                             <!-- Profile Header -->
                             <div class="flex items-start justify-between">
-                                <div class="flex items-center space-x-3.5">
-                                    <img :src="master.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'" :alt="master.name" class="w-12 h-12 rounded-2xl object-cover border border-black/[0.06] dark:border-white/[0.08] shadow-xs shrink-0" />
+                                <div class="flex items-center space-x-3.5 min-w-0">
+                                    <div class="relative w-12 h-12 rounded-2xl bg-primary/15 text-primary border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden">
+                                        <span x-text="getAuthorInitials(master.name)"></span>
+                                        <img x-show="master.avatar" :src="master.avatar" :alt="master.name" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover" />
+                                    </div>
                                     <div class="overflow-hidden">
                                         <div class="flex items-center space-x-1">
                                             <h3 class="font-medium text-sm text-[#1d1d1f] dark:text-[#f5f5f7] truncate" x-text="master.name"></h3>
-                                            <span class="text-primary text-xs">✓</span>
+                                            <svg class="w-3.5 h-3.5 text-primary shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd"/></svg>
                                         </div>
                                         <p class="text-[11px] text-[#D4A038] font-medium truncate" x-text="master.strategy_name"></p>
                                     </div>
@@ -309,9 +316,9 @@ function publicCopyTradingApp() {
                             <div class="flex items-center justify-between text-xs px-1">
                                 <div class="flex items-center space-x-1 text-amber-500 font-mono text-[11px]">
                                     <span>★★★★★</span>
-                                    <span class="font-bold text-[#1d1d1f] dark:text-[#f5f5f7]">4.9</span>
+                                    <span class="font-bold text-[#1d1d1f] dark:text-[#f5f5f7]" x-text="getMasterRating(master.id)"></span>
                                 </div>
-                                <button type="button" @click="filterByTrader(master.id)" class="text-[11px] text-primary hover:underline font-mono">
+                                <button type="button" @click="filterByTrader(master.id)" class="text-[11px] text-primary hover:underline font-mono cursor-pointer">
                                     <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg> View Reviews &rarr;
                                 </button>
                             </div>
@@ -365,7 +372,7 @@ function publicCopyTradingApp() {
                             </div>
 
                             <!-- Bio -->
-                            <p class="text-xs text-[#86868b] dark:text-[#a1a1a6] line-clamp-2 leading-relaxed" x-text="'"' + (master.description || 'Institutional quantitative algorithm with automated risk control.') + '"'"></p>
+                            <p class="text-xs text-[#86868b] dark:text-[#a1a1a6] line-clamp-2 leading-relaxed italic" x-text="master.description || 'Institutional quantitative algorithm with automated risk control.'"></p>
                         </div>
 
                         <!-- Action Button (Apple Pill) -->
@@ -373,7 +380,7 @@ function publicCopyTradingApp() {
                             <button type="button" @click="openHistoryModal(master)" class="w-full py-2.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-[#1d1d1f] dark:text-[#f5f5f7] border border-black/[0.08] dark:border-white/[0.1] font-medium text-xs text-center transition cursor-pointer">
                                 <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg> View Audited Trade History (<span x-text="getTradesForMaster(master.id).length"></span>)
                             </button>
-                            <a href="/copy-trading/app" class="w-full block py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-medium text-xs text-center shadow-[0_2px_8px_rgba(0,113,227,0.3)] transition active:scale-[0.98] cursor-pointer">
+                            <a :href="'/copy-trading/app?master=' + master.id" class="w-full block py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-medium text-xs text-center shadow-[0_2px_8px_rgba(0,113,227,0.3)] transition active:scale-[0.98] cursor-pointer">
                                 Copy Strategy &rarr;
                             </a>
                         </div>
@@ -381,6 +388,16 @@ function publicCopyTradingApp() {
                     </div>
                 </template>
             </div>
+
+            <template x-if="filteredMasters.length === 0">
+                <div class="text-center py-14 rounded-3xl border border-black/[0.06] dark:border-white/[0.08] bg-white/80 dark:bg-[#161617]/80 p-8 space-y-3">
+                    <h3 class="text-base font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">No Strategies Found</h3>
+                    <p class="text-xs text-[#86868b] dark:text-[#a1a1a6] max-w-sm mx-auto">Try clearing your search query or switching strategy categories.</p>
+                    <button type="button" @click="searchQuery = ''; selectedCategory = 'all'" class="px-4 py-2 rounded-full bg-primary text-white text-xs font-medium cursor-pointer">
+                        Reset Filters
+                    </button>
+                </div>
+            </template>
 
         </div>
     </section>
@@ -429,7 +446,7 @@ function publicCopyTradingApp() {
                 <div class="lg:col-span-5 apple-card-elevated rounded-[28px] p-6 sm:p-8 space-y-5 border border-black/[0.06] dark:border-white/[0.08] bg-white/90 dark:bg-[#161617]/90 backdrop-blur-2xl shadow-xl sticky top-24">
                     <div class="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3.5">
                         <div class="flex items-center space-x-2.5">
-                            <span class="text-xl">✍️</span>
+                            <svg class="w-5 h-5 text-primary shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg>
                             <h3 class="font-semibold text-base text-[#1d1d1f] dark:text-[#f5f5f7]">Share Strategy Feedback</h3>
                         </div>
                         <span class="text-[10px] font-mono text-gain px-2 py-0.5 rounded-full bg-gain/10 border border-gain/20">Public Discussion</span>
@@ -439,10 +456,10 @@ function publicCopyTradingApp() {
                         <!-- Select Strategy or General -->
                         <div class="space-y-1.5">
                             <label class="block font-medium text-[#86868b] dark:text-[#a1a1a6]">Topic / Target Master Trader</label>
-                            <select x-model="newComment.master_id" class="w-full bg-black/[0.02] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] text-[#1d1d1f] dark:text-[#f5f5f7] rounded-xl px-3.5 py-2.5 outline-none font-medium cursor-pointer">
-                                <option value=""><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg> General Copy Trading Discussion</option>
+                            <select x-model="newComment.master_id" aria-label="Select topic or target master trader" class="w-full bg-black/[0.02] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.1] text-[#1d1d1f] dark:text-[#f5f5f7] rounded-xl px-3.5 py-2.5 outline-none font-medium cursor-pointer">
+                                <option value="">General Copy Trading Discussion</option>
                                 <template x-for="m in masters" :key="m.id">
-                                    <option :value="m.id" x-text="'👤 ' + m.name + ' (' + m.strategy_name + ')'"></option>
+                                    <option :value="m.id" x-text="m.name + ' (' + m.strategy_name + ')'"></option>
                                 </template>
                             </select>
                         </div>
@@ -493,7 +510,8 @@ function publicCopyTradingApp() {
 
                         <button type="submit" :disabled="submittingComment" 
                                 class="w-full py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-medium text-xs shadow-xs transition active:scale-[0.98] disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer">
-                            <span x-text="submittingComment ? 'Submitting Comment...' : 'Post Comment & Review &rarr;'"></span>
+                            <span x-text="submittingComment ? 'Submitting Comment...' : 'Post Comment & Review'"></span>
+                            <svg x-show="!submittingComment" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
                         </button>
                     </form>
                 </div>
@@ -530,14 +548,14 @@ function publicCopyTradingApp() {
                                 <!-- Top Bar: Author Icon, Name, Badges & Timestamp -->
                                 <div class="flex items-start justify-between gap-3">
                                     <div class="flex items-center space-x-3">
-                                        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-primary/15 to-[#D4A038]/15 border border-black/[0.08] dark:border-white/[0.1] shadow-xs shrink-0 flex items-center justify-center text-lg select-none"
-                                             x-text="getCommentIcon(comment)"></div>
+                                        <div class="w-10 h-10 rounded-2xl bg-primary/15 text-primary border border-black/[0.08] dark:border-white/[0.1] shadow-xs shrink-0 flex items-center justify-center text-xs font-bold font-mono select-none"
+                                             x-text="getAuthorInitials(comment.author_name)"></div>
                                         <div>
                                             <div class="flex items-center space-x-2 flex-wrap">
                                                 <h4 class="font-semibold text-sm text-[#1d1d1f] dark:text-[#f5f5f7]" x-text="comment.author_name"></h4>
                                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border font-mono"
                                                       :class="comment.badge && comment.badge.includes('VIP') ? 'bg-amber-500/10 text-amber-500 border-amber-500/30' : 'bg-gain/10 text-gain border-gain/30'"
-                                                      x-text="'✓ ' + (comment.badge || 'Verified Copier')"></span>
+                                                      x-text="comment.badge || 'Verified Copier'"></span>
                                             </div>
                                             <span class="text-[11px] text-[#86868b] dark:text-[#a1a1a6] font-mono" x-text="formatDate(comment.created_at)"></span>
                                         </div>
@@ -546,8 +564,9 @@ function publicCopyTradingApp() {
                                     <!-- Rating Stars & Pinned Indicator -->
                                     <div class="text-right shrink-0">
                                         <template x-if="comment.is_pinned">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4A038]/10 text-[#D4A038] border border-[#D4A038]/20 block mb-1">
-                                                📌 PINNED
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4A038]/10 text-[#D4A038] border border-[#D4A038]/20 inline-flex items-center space-x-1 mb-1">
+                                                <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4a2 2 0 012-2h6a2 2 0 012 2v14l-5-2.5L5 18V4z"/></svg>
+                                                <span>PINNED</span>
                                             </span>
                                         </template>
                                         <div class="text-amber-400 text-xs font-mono">
@@ -574,9 +593,9 @@ function publicCopyTradingApp() {
                                 <!-- Bottom Bar: Helpful Thumbs Up -->
                                 <div class="flex items-center justify-between pt-2 border-t border-black/[0.04] dark:border-white/[0.06] text-xs font-mono text-[#86868b]">
                                     <button type="button" @click="likeComment(comment)" 
-                                            class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-black/[0.02] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition text-[11px] active:scale-95"
+                                            class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-black/[0.02] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition text-[11px] active:scale-95 cursor-pointer"
                                             :class="comment._liked ? 'text-gain font-bold' : 'text-[#86868b]'">
-                                        <span>👍</span>
+                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.633 10.5c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V3a.75.75 0 01.75-.75A2.25 2.25 0 0116.5 4.5c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.904M14.25 9h2.25M5.904 18.75c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 01-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 10.203 4.167 9.75 5 9.75h1.053c.472 0 .745.556.5.96a8.958 8.958 0 00-1.302 4.665c0 1.194.232 2.333.654 3.375z"/></svg>
                                         <span x-text="comment._liked ? 'Helpful (' + comment.likes_count + ')' : 'Helpful (' + (comment.likes_count || 0) + ')'"></span>
                                     </button>
 
@@ -607,17 +626,22 @@ function publicCopyTradingApp() {
     </section>
 
     <!-- Audited Master Quant Trade History Modal -->
-    <div x-show="historyModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4" x-cloak>
-        <div class="bg-white dark:bg-[#161617] border border-black/[0.08] dark:border-white/[0.1] max-w-3xl w-full p-6 rounded-3xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" @click.away="historyModal = false">
+    <div x-show="historyModal" @click.self="historyModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4" x-cloak>
+        <div class="bg-white dark:bg-[#161617] border border-black/[0.08] dark:border-white/[0.1] max-w-3xl w-full p-6 rounded-3xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3.5">
                 <div class="flex items-center space-x-3">
-                    <img :src="selectedMaster.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'" :alt="selectedMaster.name" class="w-11 h-11 rounded-2xl object-cover border border-primary/40" />
+                    <div class="relative w-11 h-11 rounded-2xl bg-primary/15 text-primary border border-primary/30 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                        <span x-text="getAuthorInitials(selectedMaster.name)"></span>
+                        <img x-show="selectedMaster.avatar" :src="selectedMaster.avatar" :alt="selectedMaster.name" onerror="this.style.display='none'" class="absolute inset-0 w-full h-full object-cover" />
+                    </div>
                     <div>
                         <h3 class="text-base font-bold text-[#1d1d1f] dark:text-[#f5f5f7]" x-text="(selectedMaster.name || '') + ' — Audited Trade History'"></h3>
                         <p class="text-xs text-[#D4A038] font-mono" x-text="selectedMaster.strategy_name"></p>
                     </div>
                 </div>
-                <button type="button" @click="historyModal = false" class="text-[#86868b] hover:text-[#1d1d1f] dark:hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
+                <button type="button" @click="historyModal = false" aria-label="Close trade history" class="p-1.5 rounded-lg text-[#86868b] hover:text-[#1d1d1f] dark:hover:text-white cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
 
             <!-- Summary Metrics -->
@@ -678,9 +702,15 @@ function publicCopyTradingApp() {
                 </div>
             </template>
 
+            <template x-if="getTradesForMaster(selectedMaster.id).length === 0">
+                <div class="py-8 text-center rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.02] text-xs text-[#86868b]">
+                    No closed master trade blotter entries recorded yet for this strategy.
+                </div>
+            </template>
+
             <div class="flex items-center justify-end gap-3 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
                 <button type="button" @click="historyModal = false" class="px-4 py-2 rounded-full text-xs font-medium text-[#86868b] hover:text-[#1d1d1f] dark:hover:text-white cursor-pointer">Close</button>
-                <a href="/copy-trading/app" class="px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-semibold shadow-sm">Copy This Strategy &rarr;</a>
+                <a :href="'/copy-trading/app?master=' + (selectedMaster.id || '')" class="px-5 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-semibold shadow-sm">Copy This Strategy &rarr;</a>
             </div>
         </div>
     </div>

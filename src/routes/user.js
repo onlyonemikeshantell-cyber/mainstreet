@@ -78,7 +78,7 @@ router.get('/api/crypto/session-data', (req, res) => {
 
   const userProtectedPrefixes = [
   '/dashboard', '/webtrade', '/trading', '/trade', '/terminal',
-  '/copy-trading/app', '/deposit', '/cashier', '/withdraw',
+  '/copy-trading/app', '/copy-trading-app', '/deposit', '/cashier', '/withdraw',
   '/wallet', '/wallets', '/crypto-wallet', '/transactions', '/trade-history', '/trades',
   '/settings', '/kyc', '/onboarding', '/profile', '/account', '/referrals', '/dividends'
 ];
@@ -296,7 +296,7 @@ router.get(['/webtrade/app', '/trading', '/trade', '/terminal'], (req, res) => {
 });
 
 // 3. Authenticated Copy Trading Station
-router.get('/copy-trading/app', (req, res) => {
+router.get(['/copy-trading/app', '/copy-trading-app'], (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
   const masters = db.prepare('SELECT * FROM master_traders WHERE is_active = 1 ORDER BY total_roi DESC').all();
   const mySubscriptions = db.prepare(`
@@ -342,7 +342,7 @@ router.post('/api/copy-trading/follow', (req, res) => {
   }
 
   const allocAmount = parseFloat(amount);
-  if (isNaN(allocAmount) || allocAmount < (master.min_allocation || 100)) {
+  if (!Number.isFinite(allocAmount) || allocAmount < (master.min_allocation || 100)) {
     req.session.flash = { error: `Minimum allocation for ${master.name} is $${master.min_allocation || 100}.` };
     return res.redirect('/copy-trading/app');
   }
