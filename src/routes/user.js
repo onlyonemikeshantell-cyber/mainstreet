@@ -2197,36 +2197,34 @@ router.post('/api/user/swap', requireAuth, (req, res) => {
   const fromUsdValue = swapAmount * fromRate;
   const toAmount = fromUsdValue / toRate;
 
-  // 5. Execute DB updates atomically
+  // 5. Execute DB updates atomically with conditional balance guards
   const executeSwapTransaction = db.transaction(() => {
-    // Recalculate open trades PnL
-    const openTrades = db.prepare("SELECT profit_loss FROM trades WHERE user_id = ? AND status = 'OPEN'").all(userId);
-    let openTradesPnL = 0;
-    openTrades.forEach(t => openTradesPnL += Number(t.profit_loss || 0));
-
-    // A. Deduct Source Asset
+    // A. Deduct Source Asset atomically
     if (fromSym === 'USD') {
-      const newCash = Number(user.balance) - swapAmount;
-      const newEquity = +(newCash + openTradesPnL).toFixed(2);
-      db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newEquity, userId);
-      // Synchronize USD in user_crypto_balances if row exists
-      db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(newCash, userId);
+      const debitRes = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
+        .run(swapAmount, swapAmount, userId, swapAmount);
+      if (debitRes.changes === 0) {
+        throw new Error('Insufficient USD balance.');
+      }
+      db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
     } else {
-      db.prepare('UPDATE user_crypto_balances SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = ?')
-        .run(swapAmount, userId, fromSym);
+      const debitRes = db.prepare('UPDATE user_crypto_balances SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = ? AND balance >= ?')
+        .run(swapAmount, userId, fromSym, swapAmount);
+      if (debitRes.changes === 0) {
+        throw new Error(`Insufficient ${fromSym} balance.`);
+      }
     }
 
-    // B. Credit Destination Asset
+    // B. Credit Destination Asset (preserving open CFD PnL in equity)
     if (toSym === 'USD') {
-      const newCash = Number(user.balance) + toAmount;
-      const newEquity = +(newCash + openTradesPnL).toFixed(2);
-      db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newEquity, userId);
-      // Synchronize USD in user_crypto_balances
+      db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?')
+        .run(toAmount, toAmount, userId);
       const usdRow = db.prepare("SELECT id FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = 'USD'").get(userId);
       if (usdRow) {
-        db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(newCash, usdRow.id);
+        db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(userId, usdRow.id);
       } else {
-        db.prepare(`INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, balance, icon, rate_usd, asset_type) VALUES (?, 'USD', 'US Dollar (Fiat)', ?, '$', 1.0, 'fiat')`).run(userId, newCash);
+        const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
+        db.prepare(`INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, balance, icon, rate_usd, asset_type) VALUES (?, 'USD', 'US Dollar (Fiat)', ?, '$', 1.0, 'fiat')`).run(userId, freshUser.balance);
       }
     } else {
       db.prepare('UPDATE user_crypto_balances SET balance = balance + ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = ?')
@@ -2243,7 +2241,11 @@ router.post('/api/user/swap', requireAuth, (req, res) => {
     logActivity(userId, 'ASSET_SWAP', txDesc, req);
   });
 
-  executeSwapTransaction();
+  try {
+    executeSwapTransaction();
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message || 'Swap execution failed.' });
+  }
 
   const formattedTo = toAmount < 1 ? toAmount.toFixed(6) : toAmount.toFixed(4);
   const formattedFrom = swapAmount < 1 ? swapAmount.toFixed(6) : swapAmount.toFixed(4);
@@ -2276,7 +2278,10 @@ router.post('/api/user/spot-trade', requireAuth, (req, res) => {
 
   const sym = symbol.toUpperCase().trim();
   const livePrices = getLivePrices();
-  const livePrice = Number(livePrices[sym]?.price || livePrices[sym + '/USD']?.price || 150.0);
+  const livePrice = Number(livePrices[sym]?.price || livePrices[sym + '/USD']?.price || 0);
+  if (!livePrice || livePrice <= 0) {
+    return res.status(400).json({ success: false, error: 'Live market quote unavailable for this asset.' });
+  }
 
   let asset = db.prepare('SELECT * FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = ?').get(userId, sym);
   if (!asset) {
@@ -2303,27 +2308,28 @@ router.post('/api/user/spot-trade', requireAuth, (req, res) => {
       totalCost = sharesAcquired * livePrice;
     }
 
-    if (user.balance < totalCost) {
-      return res.status(400).json({ 
-        success: false, 
-        error: `Insufficient cash reserves. Required: $${totalCost.toFixed(2)}, Available: $${user.balance.toFixed(2)}` 
-      });
+    let newCash;
+    try {
+      newCash = db.transaction(() => {
+        const debitRes = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
+          .run(totalCost, totalCost, userId, totalCost);
+        if (debitRes.changes === 0) {
+          throw new Error('Insufficient cash reserves.');
+        }
+        db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
+        db.prepare('UPDATE user_crypto_balances SET balance = balance + ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .run(sharesAcquired, livePrice, asset.id);
+
+        db.prepare(`
+          INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
+          VALUES (?, 'buy_asset', ?, 'USD', 'Spot Equity Market', 'completed', ?)
+        `).run(userId, totalCost, `Invested $${totalCost.toFixed(2)} into ${sharesAcquired.toFixed(4)} shares of ${sym} @ $${livePrice.toFixed(2)}/sh`);
+
+        return db.prepare('SELECT balance FROM users WHERE id = ?').get(userId).balance;
+      })();
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message || 'Spot buy failed.' });
     }
-
-    const newCash = user.balance - totalCost;
-    
-    // Execute atomic purchase
-    db.transaction(() => {
-      db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newCash, userId);
-      db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(newCash, userId);
-      db.prepare('UPDATE user_crypto_balances SET balance = balance + ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-        .run(sharesAcquired, livePrice, asset.id);
-
-      db.prepare(`
-        INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
-        VALUES (?, 'buy_asset', ?, 'USD', 'Spot Equity Market', 'completed', ?)
-      `).run(userId, totalCost, `Invested $${totalCost.toFixed(2)} into ${sharesAcquired.toFixed(4)} shares of ${sym} @ $${livePrice.toFixed(2)}/sh`);
-    })();
 
     logActivity(userId, 'SPOT_BUY', `Invested in ${sharesAcquired.toFixed(4)} ${sym} shares ($${totalCost.toFixed(2)})`, req);
     req.session.flash = { success: `Successfully acquired ${sharesAcquired.toFixed(4)} shares of ${sym} for $${totalCost.toFixed(2)}!` };
@@ -2341,27 +2347,28 @@ router.post('/api/user/spot-trade', requireAuth, (req, res) => {
       totalProceeds = sharesLiquidated * livePrice;
     }
 
-    if (asset.balance < sharesLiquidated) {
-      return res.status(400).json({ 
-        success: false, 
-        error: `Insufficient ${sym} shares held. Available: ${asset.balance.toFixed(4)} shares ($${(asset.balance * livePrice).toFixed(2)})` 
-      });
+    let newCash;
+    try {
+      newCash = db.transaction(() => {
+        const sellRes = db.prepare('UPDATE user_crypto_balances SET balance = balance - ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND balance >= ?')
+          .run(sharesLiquidated, livePrice, asset.id, sharesLiquidated);
+        if (sellRes.changes === 0) {
+          throw new Error('Insufficient shares held.');
+        }
+        db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?')
+          .run(totalProceeds, totalProceeds, userId);
+        db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
+
+        db.prepare(`
+          INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
+          VALUES (?, 'sell_asset', ?, 'USD', 'Spot Equity Market', 'completed', ?)
+        `).run(userId, totalProceeds, `Liquidated ${sharesLiquidated.toFixed(4)} shares of ${sym} for $${totalProceeds.toFixed(2)} cash @ $${livePrice.toFixed(2)}/sh`);
+
+        return db.prepare('SELECT balance FROM users WHERE id = ?').get(userId).balance;
+      })();
+    } catch (err) {
+      return res.status(400).json({ success: false, error: err.message || 'Spot sell failed.' });
     }
-
-    const newCash = user.balance + totalProceeds;
-
-    // Execute atomic liquidation
-    db.transaction(() => {
-      db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newCash, userId);
-      db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(newCash, userId);
-      db.prepare('UPDATE user_crypto_balances SET balance = balance - ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-        .run(sharesLiquidated, livePrice, asset.id);
-
-      db.prepare(`
-        INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
-        VALUES (?, 'sell_asset', ?, 'USD', 'Spot Equity Market', 'completed', ?)
-      `).run(userId, totalProceeds, `Liquidated ${sharesLiquidated.toFixed(4)} shares of ${sym} for $${totalProceeds.toFixed(2)} cash @ $${livePrice.toFixed(2)}/sh`);
-    })();
 
     logActivity(userId, 'SPOT_SELL', `Liquidated ${sharesLiquidated.toFixed(4)} ${sym} shares ($${totalProceeds.toFixed(2)})`, req);
     req.session.flash = { success: `Successfully liquidated ${sharesLiquidated.toFixed(4)} shares of ${sym} for $${totalProceeds.toFixed(2)} cash!` };
@@ -2390,147 +2397,185 @@ router.post('/api/user/invest-basket', requireAuth, (req, res) => {
   }
 
   const livePrices = getLivePrices();
-  const newCash = user.balance - numAmount;
+  const resolvedPrices = {};
+  for (const holding of basket.holdings) {
+    const p = Number(livePrices[holding.symbol]?.price || livePrices[holding.symbol + '/USD']?.price || 0);
+    if (!p || p <= 0) {
+      return res.status(400).json({ success: false, error: `Live quote unavailable for basket constituent ${holding.symbol}.` });
+    }
+    resolvedPrices[holding.symbol] = p;
+  }
 
-  // Execute proportional allocation across all constituent holdings
-  db.transaction(() => {
-    db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newCash, userId);
-    db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(newCash, userId);
-
-    basket.holdings.forEach(holding => {
-      const stockDollars = numAmount * holding.weight;
-      const stockPrice = Number(livePrices[holding.symbol]?.price || 150.0);
-      const stockShares = stockDollars / stockPrice;
-
-      let row = db.prepare('SELECT id FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = ?').get(userId, holding.symbol);
-      if (row) {
-        db.prepare('UPDATE user_crypto_balances SET balance = balance + ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-          .run(stockShares, stockPrice, row.id);
-      } else {
-        db.prepare(`
-          INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, balance, icon, rate_usd, asset_type)
-          VALUES (?, ?, ?, ?, '🏛️', ?, 'stock')
-        `).run(userId, holding.symbol, holding.name, stockShares, stockPrice);
+  // Execute proportional allocation atomically with conditional balance guard
+  try {
+    db.transaction(() => {
+      const debitRes = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
+        .run(numAmount, numAmount, userId, numAmount);
+      if (debitRes.changes === 0) {
+        throw new Error('Insufficient cash balance.');
       }
-    });
+      db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
 
-    const desc = `Invested $${numAmount.toLocaleString()} in ${basket.name} (${basket.holdings.map(h => h.symbol + ' ' + (h.weight*100) + '%').join(', ')})`;
-    db.prepare(`
-      INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
-      VALUES (?, 'basket_invest', ?, 'USD', 'Thematic Equity Fund', 'completed', ?)
-    `).run(userId, numAmount, desc);
-  })();
+      basket.holdings.forEach(holding => {
+        const stockDollars = numAmount * holding.weight;
+        const stockPrice = resolvedPrices[holding.symbol];
+        const stockShares = stockDollars / stockPrice;
+
+        const row = db.prepare('SELECT id FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = ?').get(userId, holding.symbol);
+        if (row) {
+          db.prepare('UPDATE user_crypto_balances SET balance = balance + ?, rate_usd = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            .run(stockShares, stockPrice, row.id);
+        } else {
+          db.prepare(`
+            INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, balance, icon, rate_usd, asset_type)
+            VALUES (?, ?, ?, ?, '', ?, 'stock')
+          `).run(userId, holding.symbol, holding.name, stockShares, stockPrice);
+        }
+      });
+
+      const desc = `Invested $${numAmount.toLocaleString()} in ${basket.name} (${basket.holdings.map(h => h.symbol + ' ' + (h.weight*100) + '%').join(', ')})`;
+      db.prepare(`
+        INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
+        VALUES (?, 'basket_invest', ?, 'USD', 'Thematic Equity Fund', 'completed', ?)
+      `).run(userId, numAmount, desc);
+    })();
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message || 'Basket investment failed.' });
+  }
 
   logActivity(userId, 'BASKET_INVEST', `Invested $${numAmount} in ${basket.name}`, req);
   req.session.flash = { success: `Successfully invested $${numAmount.toLocaleString()} in ${basket.name}! Holdings have been added to your spot portfolio.` };
   res.json({ success: true, basketName: basket.name, allocatedAmount: numAmount });
 });
 
-// Claim Accrued Dividend Payouts directly into Cash Balance
 // Emergency Full Portfolio Liquidation (Liquidate All Assets to Cash)
 router.post('/api/user/liquidate-all', requireAuth, (req, res) => {
   const userId = req.session.userId;
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
   if (!user) return res.status(404).json({ success: false, error: 'User account not found.' });
 
-  const activeHoldings = db.prepare(`
-    SELECT * FROM user_crypto_balances 
-    WHERE user_id = ? AND asset_symbol != 'USD' AND balance > 0.000001
-  `).all(userId);
+  const livePrices = getLivePrices();
 
-  if (!activeHoldings || activeHoldings.length === 0) {
-    return res.status(400).json({ success: false, error: 'No active non-USD asset holdings available to liquidate.' });
+  let result;
+  try {
+    result = db.transaction(() => {
+      const activeHoldings = db.prepare(`
+        SELECT * FROM user_crypto_balances 
+        WHERE user_id = ? AND asset_symbol != 'USD' AND balance > 0.000001
+      `).all(userId);
+
+      if (!activeHoldings || activeHoldings.length === 0) {
+        throw new Error('No active non-USD asset holdings available to liquidate.');
+      }
+
+      let totalProceeds = 0;
+      activeHoldings.forEach(h => {
+        const sym = h.asset_symbol;
+        const price = Number(livePrices[sym]?.price || livePrices[sym + '/USD']?.price || h.rate_usd || 0);
+        if (price > 0) {
+          totalProceeds += Number(h.balance) * price;
+        }
+      });
+
+      const roundedProceeds = +totalProceeds.toFixed(2);
+      const zeroRes = db.prepare(`
+        UPDATE user_crypto_balances 
+        SET balance = 0.0, updated_at = CURRENT_TIMESTAMP 
+        WHERE user_id = ? AND asset_symbol != 'USD' AND balance > 0.000001
+      `).run(userId);
+
+      if (zeroRes.changes === 0) {
+        throw new Error('No active non-USD asset holdings available to liquidate.');
+      }
+
+      // Preserve open CFD PnL in equity
+      db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?')
+        .run(roundedProceeds, roundedProceeds, userId);
+
+      const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
+      const usdRow = db.prepare("SELECT id FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = 'USD'").get(userId);
+      if (usdRow) {
+        db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(userId, usdRow.id);
+      } else {
+        db.prepare(`INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, balance, icon, rate_usd, asset_type) VALUES (?, 'USD', 'US Dollar (Fiat)', ?, '$', 1.0, 'fiat')`).run(userId, freshUser.balance);
+      }
+
+      const txDesc = `Emergency Portfolio Liquidation: Settle ${activeHoldings.length} assets to cash ($${roundedProceeds.toLocaleString()} USD proceeds)`;
+      db.prepare(`
+        INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
+        VALUES (?, 'liquidate_all', ?, 'USD', 'Emergency Cash Settle', 'completed', ?)
+      `).run(userId, roundedProceeds, txDesc);
+
+      return { liquidatedCount: activeHoldings.length, totalProceeds: roundedProceeds, newBalance: freshUser.balance };
+    })();
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message || 'Liquidation failed.' });
   }
 
-  const livePrices = getLivePrices();
-  let totalProceeds = 0;
-
-  activeHoldings.forEach(h => {
-    const sym = h.asset_symbol;
-    const price = Number(livePrices[sym]?.price || livePrices[sym + '/USD']?.price || h.rate_usd || 1.0);
-    const proceeds = Number(h.balance) * price;
-    totalProceeds += proceeds;
-  });
-
-  const roundedProceeds = +totalProceeds.toFixed(2);
-  const newCash = Number(user.balance) + roundedProceeds;
-
-  db.transaction(() => {
-    // 1. Credit Cash to users table
-    db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newCash, userId);
-    
-    // 2. Synchronize USD in user_crypto_balances
-    const usdRow = db.prepare("SELECT id FROM user_crypto_balances WHERE user_id = ? AND asset_symbol = 'USD'").get(userId);
-    if (usdRow) {
-      db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(newCash, usdRow.id);
-    } else {
-      db.prepare(`INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, balance, icon, rate_usd, asset_type) VALUES (?, 'USD', 'US Dollar (Fiat)', ?, '$', 1.0, 'fiat')`).run(userId, newCash);
-    }
-
-    // 3. Zero out all non-USD balances
-    db.prepare(`
-      UPDATE user_crypto_balances 
-      SET balance = 0.0, updated_at = CURRENT_TIMESTAMP 
-      WHERE user_id = ? AND asset_symbol != 'USD'
-    `).run(userId);
-
-    // 4. Record in Transactions Ledger
-    const txDesc = `Emergency Portfolio Liquidation: Settle ${activeHoldings.length} assets to cash ($${roundedProceeds.toLocaleString()} USD proceeds)`;
-    db.prepare(`
-      INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
-      VALUES (?, 'liquidate_all', ?, 'USD', 'Emergency Cash Settle', 'completed', ?)
-    `).run(userId, roundedProceeds, txDesc);
-  })();
-
-  logActivity(userId, 'PORTFOLIO_LIQUIDATE_ALL', `Liquidated ${activeHoldings.length} assets for $${roundedProceeds.toFixed(2)} cash`, req);
+  logActivity(userId, 'PORTFOLIO_LIQUIDATE_ALL', `Liquidated ${result.liquidatedCount} assets for $${result.totalProceeds.toFixed(2)} cash`, req);
 
   req.session.flash = { 
-    success: `Successfully liquidated ${activeHoldings.length} portfolio assets! $${roundedProceeds.toLocaleString(undefined, {minimumFractionDigits: 2})} cash has been deposited directly into your available cash reserves.` 
+    success: `Successfully liquidated ${result.liquidatedCount} portfolio assets! $${result.totalProceeds.toLocaleString(undefined, {minimumFractionDigits: 2})} cash has been deposited directly into your available cash reserves.` 
   };
 
   res.json({ 
     success: true, 
-    liquidatedCount: activeHoldings.length, 
-    totalProceeds: roundedProceeds, 
-    newBalance: newCash 
+    liquidatedCount: result.liquidatedCount, 
+    totalProceeds: result.totalProceeds, 
+    newBalance: result.newBalance 
   });
 });
 
 router.post('/api/user/claim-dividends', requireAuth, (req, res) => {
   const userId = req.session.userId;
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-  const stockBalances = db.prepare("SELECT * FROM user_crypto_balances WHERE user_id = ? AND asset_type = 'stock'").all(userId);
-
   const livePrices = getLivePrices();
-  let totalPayout = 0;
 
-  stockBalances.forEach(sb => {
-    const yieldRate = STOCK_DIVIDEND_RATES[sb.asset_symbol] || 0;
-    if (yieldRate > 0) {
-      const price = Number(livePrices[sb.asset_symbol]?.price || sb.rate_usd || 100);
-      const stockVal = Number(sb.balance || 0) * price;
-      // Calculate quarterly dividend yield distribution (approx 25% of annual yield)
-      const payout = stockVal * (yieldRate / 4);
-      totalPayout += payout;
-    }
-  });
+  let roundedPayout;
+  try {
+    roundedPayout = db.transaction(() => {
+      const recentClaim = db.prepare(`
+        SELECT id, created_at FROM transactions 
+        WHERE user_id = ? AND type = 'dividend' AND created_at >= datetime('now', '-90 days')
+        LIMIT 1
+      `).get(userId);
+      if (recentClaim) {
+        const err = new Error('Quarterly dividend payout has already been claimed for this 90-day period.');
+        err.status = 429;
+        throw err;
+      }
 
-  if (totalPayout <= 0.10) {
-    return res.status(400).json({ success: false, error: 'No accrued dividends available to distribute at this time.' });
+      const stockBalances = db.prepare("SELECT * FROM user_crypto_balances WHERE user_id = ? AND asset_type = 'stock'").all(userId);
+      let totalPayout = 0;
+      stockBalances.forEach(sb => {
+        const yieldRate = STOCK_DIVIDEND_RATES[sb.asset_symbol] || 0;
+        if (yieldRate > 0) {
+          const price = Number(livePrices[sb.asset_symbol]?.price || sb.rate_usd || 0);
+          if (price > 0) {
+            totalPayout += (Number(sb.balance || 0) * price) * (yieldRate / 4);
+          }
+        }
+      });
+
+      if (totalPayout <= 0.10) {
+        const err = new Error('No accrued dividends available to distribute at this time.');
+        err.status = 400;
+        throw err;
+      }
+
+      const payout = +totalPayout.toFixed(2);
+      db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?').run(payout, payout, userId);
+      db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
+
+      db.prepare(`
+        INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
+        VALUES (?, 'dividend', ?, 'USD', 'Institutional Yield Distribution', 'completed', 'Quarterly Dividend Distribution on Spot Equities')
+      `).run(userId, payout);
+
+      return payout;
+    })();
+  } catch (err) {
+    return res.status(err.status || 400).json({ success: false, error: err.message });
   }
-
-  const roundedPayout = +totalPayout.toFixed(2);
-  const newCash = user.balance + roundedPayout;
-
-  db.transaction(() => {
-    db.prepare('UPDATE users SET balance = ?, equity = ? WHERE id = ?').run(newCash, newCash, userId);
-    db.prepare("UPDATE user_crypto_balances SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(newCash, userId);
-
-    db.prepare(`
-      INSERT INTO transactions (user_id, type, amount, currency, method, status, description)
-      VALUES (?, 'dividend', ?, 'USD', 'Institutional Yield Distribution', 'completed', 'Quarterly Dividend Distribution on Spot Equities')
-    `).run(userId, roundedPayout);
-  })();
 
   logActivity(userId, 'DIVIDEND_CLAIM', `Claimed $${roundedPayout.toFixed(2)} in accrued quarterly dividends`, req);
   req.session.flash = { success: `Successfully claimed $${roundedPayout.toFixed(2)} in quarterly dividend distributions directly into your cash balance!` };
