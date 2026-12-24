@@ -398,6 +398,8 @@ db.exec(`
     master_id INTEGER NOT NULL,
     allocated_amount REAL NOT NULL,
     current_profit REAL DEFAULT 0.00,
+    stop_loss_pct REAL DEFAULT NULL,
+    harvested_profit REAL DEFAULT 0.00,
     status TEXT DEFAULT 'active',
     started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     stopped_at DATETIME DEFAULT NULL,
@@ -405,6 +407,12 @@ db.exec(`
     FOREIGN KEY(master_id) REFERENCES master_traders(id)
   );
 `);
+
+try {
+  const csCols = db.prepare('PRAGMA table_info(copy_subscriptions)').all().map(c => c.name);
+  if (!csCols.includes('stop_loss_pct')) db.exec('ALTER TABLE copy_subscriptions ADD COLUMN stop_loss_pct REAL DEFAULT NULL');
+  if (!csCols.includes('harvested_profit')) db.exec('ALTER TABLE copy_subscriptions ADD COLUMN harvested_profit REAL DEFAULT 0.00');
+} catch (e) {}
 
 
 // 14. Master Strategy Trades Table

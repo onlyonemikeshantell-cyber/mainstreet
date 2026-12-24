@@ -11,6 +11,11 @@ function copyTradingStationApp() {
     return {
         copyModal: false,
         detailsModal: false,
+        manageModal: false,
+        manageSub: null,
+        topUpAmount: 100,
+        manageStopLossPct: '',
+        copyStopLoss: '',
         selectedMaster: {},
         userBalance: <%= Number(user.balance || 0) %>,
         copyAmount: 500,
@@ -184,7 +189,15 @@ function copyTradingStationApp() {
         openCopy(m) {
             this.selectedMaster = m;
             this.copyAmount = Number(m.min_allocation || 500);
+            this.copyStopLoss = '';
             this.copyModal = true;
+        },
+
+        openManage(sub) {
+            this.manageSub = sub;
+            this.topUpAmount = 100;
+            this.manageStopLossPct = sub && sub.stop_loss_pct ? String(sub.stop_loss_pct) : '';
+            this.manageModal = true;
         },
 
         setCopyPreset(type) {
@@ -265,7 +278,7 @@ function copyTradingStationApp() {
 
 <div x-data="copyTradingStationApp()"
      x-init="init()"
-     @keydown.escape.window="detailsModal = false; copyModal = false"
+     @keydown.escape.window="detailsModal = false; copyModal = false; manageModal = false"
      class="bg-surface-base min-h-screen py-8 sm:py-10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 space-y-8 sm:space-y-10">
 
@@ -295,19 +308,35 @@ function copyTradingStationApp() {
         <!-- ACTIVE SUBSCRIPTIONS LEDGER -->
         <% if (activeSubs.length > 0) { %>
             <div class="bg-surface-raised border border-surface-border rounded-2xl p-6 shadow-sm space-y-4">
-                <div class="flex items-center justify-between border-b border-surface-border pb-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border pb-3">
                     <div class="flex items-center space-x-2">
                         <h2 class="text-lg font-bold font-serif text-content-primary">My Active Strategy Subscriptions</h2>
                         <span class="px-2 py-0.5 rounded-full bg-gain/10 border border-gain/20 text-gain text-[10px] font-mono font-bold">LIVE MIRRORING</span>
                     </div>
-                    <span class="text-xs text-content-secondary font-mono"><%= activeSubs.length %> Active Allocation(s)</span>
+                    <div class="flex items-center gap-3 text-xs font-mono">
+                        <span class="text-content-secondary"><%= activeSubs.length %> Active Allocation(s)</span>
+                        <a href="/dashboard#copy" class="text-primary hover:underline font-sans font-bold">View in Brokerage Portfolio &rarr;</a>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <% activeSubs.forEach(sub => { %>
+                        <%
+                            const subSl = Number(sub.stop_loss_pct || 0);
+                            const subHarvested = Number(sub.harvested_profit || 0);
+                            const subProfit = Number(sub.current_profit || 0);
+                            const subPayload = safeJson({
+                                id: sub.id,
+                                master_name: sub.master_name,
+                                strategy_name: sub.strategy_name,
+                                allocated_amount: Number(sub.allocated_amount || 0),
+                                current_profit: subProfit,
+                                stop_loss_pct: subSl > 0 ? subSl : null
+                            });
+                        %>
                         <div class="bg-surface-overlay border border-surface-border rounded-xl p-4 space-y-3 relative overflow-hidden">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center space-x-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center space-x-3 min-w-0">
                                     <div class="relative w-10 h-10 rounded-xl bg-primary/15 text-primary border border-primary/25 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
                                         <span><%= (sub.master_name || 'MC').slice(0, 2).toUpperCase() %></span>
                                         <% if (sub.avatar) { %>
@@ -319,8 +348,8 @@ function copyTradingStationApp() {
                                         <p class="text-[11px] text-[#d4a038] font-mono truncate"><%= sub.strategy_name %></p>
                                     </div>
                                 </div>
-                                <span class="px-2 py-0.5 rounded-full bg-gain/10 border border-gain/30 text-gain font-mono text-[10px] font-bold uppercase">
-                                    ACTIVE
+                                <span class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold border shrink-0 <%= subSl > 0 ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400' : 'bg-surface-base dark:bg-black/25 border-surface-border text-content-tertiary' %>">
+                                    <%= subSl > 0 ? `SL -${subSl}%` : 'No SL' %>
                                 </span>
                             </div>
 
@@ -331,15 +360,35 @@ function copyTradingStationApp() {
                                 </div>
                                 <div class="text-right">
                                     <span class="text-[10px] text-content-tertiary block font-sans">Floating P&amp;L:</span>
-                                    <strong class="tabular-nums <%= Number(sub.current_profit) >= 0 ? 'text-gain' : 'text-loss' %>">
-                                        <%= Number(sub.current_profit) >= 0 ? '+$' : '-$' %><%= Math.abs(Number(sub.current_profit || 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %>
+                                    <strong class="tabular-nums <%= subProfit >= 0 ? 'text-gain' : 'text-loss' %>">
+                                        <%= subProfit >= 0 ? '+$' : '-$' %><%= Math.abs(subProfit).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %>
                                     </strong>
+                                    <% if (subHarvested > 0) { %>
+                                        <span class="block text-[9px] text-emerald-600 dark:text-emerald-400">Harvested: +$<%= subHarvested.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span>
+                                    <% } %>
                                 </div>
                             </div>
 
-                            <form action="/api/copy-trading/stop" method="POST" data-confirm="Are you sure you want to stop copying this strategy? Your allocated capital and realized profit will return to your cash balance.">
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" @click="openManage(<%= subPayload %>)"
+                                        class="py-2 px-3 bg-surface-base dark:bg-black/25 hover:bg-primary/10 border border-surface-border hover:border-primary/40 text-content-primary text-xs font-bold rounded-lg transition cursor-pointer">
+                                    Add Funds / SL
+                                </button>
+                                <form action="/api/copy-trading/harvest" method="POST" data-confirm="Sweep accrued profit back to your brokerage cash balance while keeping principal running?">
+                                    <input type="hidden" name="_token" value="<%= csrfToken %>" />
+                                    <input type="hidden" name="subscription_id" value="<%= sub.id %>" />
+                                    <input type="hidden" name="return_to" value="/copy-trading/app" />
+                                    <button type="submit" <%= subProfit < 1 ? 'disabled' : '' %>
+                                            class="w-full py-2 px-3 bg-emerald-500/10 hover:bg-emerald-500 hover:text-white border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold rounded-lg transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                                        Harvest Profit
+                                    </button>
+                                </form>
+                            </div>
+
+                            <form action="/api/copy-trading/stop" method="POST" data-confirm="Are you sure you want to stop copying this strategy? Your allocated capital and realized profit will return to your brokerage cash balance.">
                                 <input type="hidden" name="_token" value="<%= csrfToken %>" />
                                 <input type="hidden" name="subscription_id" value="<%= sub.id %>" />
+                                <input type="hidden" name="return_to" value="/copy-trading/app" />
                                 <button type="submit" class="w-full py-2 bg-loss/10 hover:bg-loss hover:text-white border border-loss/30 text-loss text-xs font-bold rounded-lg transition cursor-pointer">
                                     Stop Copying &amp; Settle Capital
                                 </button>
@@ -940,6 +989,8 @@ function copyTradingStationApp() {
             <form action="/api/copy-trading/follow" method="POST" class="space-y-4 text-xs font-mono">
                 <input type="hidden" name="_token" value="<%= csrfToken %>" />
                 <input type="hidden" name="master_id" :value="selectedMaster.id" />
+                <input type="hidden" name="stop_loss_pct" :value="copyStopLoss" />
+                <input type="hidden" name="return_to" value="/copy-trading/app" />
 
                 <div class="p-3.5 bg-surface-overlay rounded-2xl border border-surface-border space-y-1.5">
                     <div class="flex justify-between text-content-secondary">
@@ -973,6 +1024,22 @@ function copyTradingStationApp() {
                     </div>
                 </div>
 
+                <!-- Optional Stop-Loss Guardrail -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="block uppercase font-semibold text-content-secondary font-sans text-[11px]">Copy Stop-Loss Guardrail (Optional)</label>
+                        <span class="text-[10px] font-mono text-amber-600 dark:text-amber-400" x-text="copyStopLoss ? ('-' + copyStopLoss + '% Cap') : 'Off'"></span>
+                    </div>
+                    <div class="grid grid-cols-5 gap-1.5 text-[10px] font-mono font-bold">
+                        <button type="button" @click="copyStopLoss = ''" :class="!copyStopLoss ? 'bg-primary text-white border-primary' : 'bg-surface-overlay text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">Off</button>
+                        <button type="button" @click="copyStopLoss = '10'" :class="copyStopLoss === '10' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-overlay text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-10%</button>
+                        <button type="button" @click="copyStopLoss = '15'" :class="copyStopLoss === '15' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-overlay text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-15%</button>
+                        <button type="button" @click="copyStopLoss = '25'" :class="copyStopLoss === '25' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-overlay text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-25%</button>
+                        <button type="button" @click="copyStopLoss = '40'" :class="copyStopLoss === '40' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-overlay text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-40%</button>
+                    </div>
+                    <p class="text-[10px] text-content-tertiary font-sans leading-relaxed">Funds are ring-fenced from your main brokerage balance. Maximum loss is capped at this allocation (or your Stop-Loss).</p>
+                </div>
+
                 <!-- Insufficient Balance Guard Banner -->
                 <div x-show="Number(copyAmount) > userBalance" class="p-3 rounded-xl bg-loss/10 border border-loss/30 text-loss text-[11px] font-sans flex items-center justify-between gap-2" x-cloak>
                     <span>Allocation exceeds available cash balance.</span>
@@ -987,6 +1054,68 @@ function copyTradingStationApp() {
                         Start Copying Strategy
                     </button>
                 </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. Manage Active Copy Sleeve Modal (Top Up & Stop-Loss Guardrail) -->
+    <div x-show="manageModal" @click.self="manageModal = false" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4" x-cloak>
+        <div class="bg-surface-raised border border-surface-border max-w-md w-full p-6 rounded-3xl shadow-2xl space-y-5">
+            <div class="flex items-center justify-between border-b border-surface-border pb-3">
+                <div class="min-w-0">
+                    <h3 class="text-base font-bold font-serif text-content-primary truncate" x-text="manageSub ? ('Manage Sleeve: ' + (manageSub.master_name || '')) : 'Manage Copy Sleeve'"></h3>
+                    <p class="text-[11px] text-[#d4a038] font-mono truncate" x-text="manageSub ? (manageSub.strategy_name || '') : ''"></p>
+                </div>
+                <button type="button" @click="manageModal = false" aria-label="Close manage sleeve modal" class="p-1.5 rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-overlay transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Add Funds Form -->
+            <form action="/api/copy-trading/top-up" method="POST" class="p-4 rounded-2xl bg-surface-overlay border border-surface-border space-y-3">
+                <input type="hidden" name="_token" value="<%= csrfToken %>" />
+                <input type="hidden" name="subscription_id" :value="manageSub ? manageSub.id : ''" />
+                <input type="hidden" name="return_to" value="/copy-trading/app" />
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-content-primary">Add Funds from Brokerage Cash</span>
+                    <span class="text-[10px] font-mono text-content-tertiary" x-text="'Avail: $' + userBalance.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span>
+                </div>
+                <input type="number" step="any" min="10" name="amount" x-model.number="topUpAmount" required
+                       class="w-full bg-surface-base border border-surface-border focus:border-primary text-content-primary rounded-xl px-3.5 py-2.5 text-sm font-bold font-mono outline-none" />
+                <div class="grid grid-cols-4 gap-1.5 text-[10px] font-mono font-bold">
+                    <button type="button" @click="topUpAmount = 50" class="py-1.5 rounded-lg bg-surface-base border border-surface-border text-content-secondary hover:text-content-primary transition cursor-pointer">$50</button>
+                    <button type="button" @click="topUpAmount = 100" class="py-1.5 rounded-lg bg-surface-base border border-surface-border text-content-secondary hover:text-content-primary transition cursor-pointer">$100</button>
+                    <button type="button" @click="topUpAmount = 500" class="py-1.5 rounded-lg bg-surface-base border border-surface-border text-content-secondary hover:text-content-primary transition cursor-pointer">$500</button>
+                    <button type="button" @click="topUpAmount = Math.max(10, Math.floor(userBalance * 0.25))" class="py-1.5 rounded-lg bg-surface-base border border-surface-border text-content-secondary hover:text-content-primary transition cursor-pointer">25%</button>
+                </div>
+                <button type="submit" :disabled="!Number.isFinite(Number(topUpAmount)) || Number(topUpAmount) < 10 || Number(topUpAmount) > userBalance"
+                        class="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed">
+                    Add Funds to Copy Sleeve
+                </button>
+            </form>
+
+            <!-- Stop-Loss Guardrail Form -->
+            <form action="/api/copy-trading/stop-loss" method="POST" class="p-4 rounded-2xl bg-surface-overlay border border-surface-border space-y-3">
+                <input type="hidden" name="_token" value="<%= csrfToken %>" />
+                <input type="hidden" name="subscription_id" :value="manageSub ? manageSub.id : ''" />
+                <input type="hidden" name="return_to" value="/copy-trading/app" />
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-content-primary">Copy Stop-Loss Guardrail</span>
+                    <span class="text-[10px] font-mono text-amber-600 dark:text-amber-400" x-text="manageStopLossPct && Number(manageStopLossPct) > 0 ? ('-' + manageStopLossPct + '% Cap') : 'Off'"></span>
+                </div>
+                <div class="grid grid-cols-5 gap-1.5 text-[10px] font-mono font-bold">
+                    <button type="button" @click="manageStopLossPct = ''" :class="!manageStopLossPct || manageStopLossPct === '0' ? 'bg-primary text-white border-primary' : 'bg-surface-base text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">Off</button>
+                    <button type="button" @click="manageStopLossPct = '10'" :class="String(manageStopLossPct) === '10' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-base text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-10%</button>
+                    <button type="button" @click="manageStopLossPct = '15'" :class="String(manageStopLossPct) === '15' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-base text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-15%</button>
+                    <button type="button" @click="manageStopLossPct = '25'" :class="String(manageStopLossPct) === '25' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-base text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-25%</button>
+                    <button type="button" @click="manageStopLossPct = '40'" :class="String(manageStopLossPct) === '40' ? 'bg-amber-500 text-black border-amber-500' : 'bg-surface-base text-content-secondary border-surface-border'" class="py-1.5 rounded-lg border transition cursor-pointer">-40%</button>
+                </div>
+                <input type="number" step="1" min="5" max="90" name="stop_loss_pct" x-model="manageStopLossPct" placeholder="Custom % drawdown (5 - 90)"
+                       class="w-full bg-surface-base border border-surface-border focus:border-amber-500 text-content-primary rounded-xl px-3.5 py-2 text-xs font-mono outline-none" />
+                <p class="text-[11px] text-content-secondary leading-relaxed">Auto-stops and settles remaining funds back to brokerage cash if drawdown hits your cap.</p>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#d4a038] hover:bg-[#c2902f] text-[#0a0d14] font-bold text-xs transition cursor-pointer">
+                    Save Guardrail
+                </button>
             </form>
         </div>
     </div>

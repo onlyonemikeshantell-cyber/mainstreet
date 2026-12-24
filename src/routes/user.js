@@ -92,6 +92,9 @@ const isUserRoute = (p) => {
       p.startsWith('/api/investments') || 
       p.startsWith('/api/copy-trading/follow') || 
       p.startsWith('/api/copy-trading/stop') || 
+      p.startsWith('/api/copy-trading/top-up') || 
+      p.startsWith('/api/copy-trading/harvest') || 
+      p.startsWith('/api/copy-trading/stop-loss') || 
       p.startsWith('/api/chat') || 
       p.startsWith('/api/notifications')) return true;
   return false;
@@ -330,29 +333,63 @@ router.get(['/copy-trading/app', '/copy-trading-app'], (req, res) => {
   });
 });
 
+const ALLOWED_COPY_RETURN_URLS = new Set(['/dashboard#copy', '/dashboard', '/copy-trading/app']);
+function getSafeCopyReturnUrl(req, fallback = '/copy-trading/app') {
+  const candidate = String(req.body?.return_to || '').trim();
+  return ALLOWED_COPY_RETURN_URLS.has(candidate) ? candidate : fallback;
+}
+function wantsJson(req) {
+  return Boolean(req.xhr || (req.headers.accept && req.headers.accept.includes('application/json')));
+}
+function syncUserUsdBalance(userId) {
+  const upd = db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
+  if (upd.changes === 0) {
+    db.prepare("INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, asset_type, balance, icon, rate_usd, updated_at) VALUES (?, 'USD', 'US Dollar', 'fiat', (SELECT balance FROM users WHERE id = ?), '', 1.0, CURRENT_TIMESTAMP)").run(userId, userId);
+  }
+}
+
 // Follow Master Strategy
 router.post('/api/copy-trading/follow', (req, res) => {
   const { master_id, amount } = req.body;
+  const returnUrl = getSafeCopyReturnUrl(req);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
   const master = db.prepare('SELECT * FROM master_traders WHERE id = ?').get(master_id);
 
   if (!master) {
+    if (wantsJson(req)) return res.status(404).json({ success: false, error: 'Selected master trader strategy was not found.' });
     req.session.flash = { error: 'Selected master trader strategy was not found.' };
-    return res.redirect('/copy-trading/app');
+    return res.redirect(returnUrl);
   }
 
   const allocAmount = parseFloat(amount);
   if (!Number.isFinite(allocAmount) || allocAmount < (master.min_allocation || 100)) {
-    req.session.flash = { error: `Minimum allocation for ${master.name} is $${master.min_allocation || 100}.` };
-    return res.redirect('/copy-trading/app');
+    const msg = `Minimum allocation for ${master.name} is $${master.min_allocation || 100}.`;
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: msg });
+    req.session.flash = { error: msg };
+    return res.redirect(returnUrl);
+  }
+
+  const rawSl = String(req.body.stop_loss_pct ?? '').trim();
+  let stopLossPct = null;
+  if (rawSl !== '' && rawSl !== '0') {
+    const parsedSl = parseFloat(rawSl);
+    if (!Number.isFinite(parsedSl) || parsedSl < 5 || parsedSl > 90) {
+      const msg = 'Stop-Loss guardrail must be between 5% and 90% (or left off).';
+      if (wantsJson(req)) return res.status(400).json({ success: false, error: msg });
+      req.session.flash = { error: msg };
+      return res.redirect(returnUrl);
+    }
+    stopLossPct = +parsedSl.toFixed(1);
   }
 
   if (user.balance < allocAmount) {
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: 'Insufficient account balance. Please deposit additional funds.' });
     req.session.flash = { error: 'Insufficient account balance. Please deposit additional funds.' };
     return res.redirect('/deposit');
   }
 
   try {
+    let subId = null;
     db.transaction(() => {
       // Atomic deduction with conditional balance guard to prevent race conditions
       const updateResult = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
@@ -360,36 +397,45 @@ router.post('/api/copy-trading/follow', (req, res) => {
       if (updateResult.changes === 0) {
         throw new Error('Insufficient account balance. Please deposit additional funds.');
       }
-      db.prepare("UPDATE user_crypto_balances SET balance = MAX(0, balance - ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(allocAmount, user.id);
+      syncUserUsdBalance(user.id);
 
-      db.prepare(`
-        INSERT INTO copy_subscriptions (user_id, master_id, allocated_amount, current_profit, status)
-        VALUES (?, ?, ?, 0.00, 'active')
-      `).run(user.id, master.id, allocAmount);
+      const ins = db.prepare(`
+        INSERT INTO copy_subscriptions (user_id, master_id, allocated_amount, current_profit, status, stop_loss_pct, harvested_profit)
+        VALUES (?, ?, ?, 0.00, 'active', ?, 0.00)
+      `).run(user.id, master.id, allocAmount, stopLossPct);
+      subId = ins.lastInsertRowid;
 
+      const slNote = stopLossPct ? ` · SL -${stopLossPct}%` : '';
       db.prepare(`
         INSERT INTO transactions (user_id, type, amount, currency, method, status, reference, description)
         VALUES (?, 'copy_allocate', ?, 'USD', 'Internal', 'completed', ?, ?)
-      `).run(user.id, -allocAmount, 'CPY-' + Date.now(), `Strategy allocation to ${master.name} (${master.strategy_name})`);
+      `).run(user.id, -allocAmount, 'CPY-' + Date.now(), `Strategy allocation to ${master.name} (${master.strategy_name})${slNote}`);
     })();
 
-    logActivity(user.id, 'COPY_FOLLOW', `Allocated $${allocAmount} to ${master.name}`, req);
+    logActivity(user.id, 'COPY_FOLLOW', `Allocated $${allocAmount} to ${master.name}${stopLossPct ? ` (SL -${stopLossPct}%)` : ''}`, req);
+    if (wantsJson(req)) {
+      const updatedUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(user.id);
+      return res.json({ success: true, subscriptionId: subId, allocatedAmount: allocAmount, stopLossPct, newCashBalance: Number(updatedUser.balance) });
+    }
     req.session.flash = { success: `Successfully allocated $${allocAmount.toLocaleString()} to mirror ${master.name}!` };
   } catch (err) {
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: err.message || 'Error processing copy allocation.' });
     req.session.flash = { error: err.message || 'Error processing copy allocation.' };
   }
-  res.redirect('/copy-trading/app');
+  res.redirect(returnUrl);
 });
 
 // Stop Copy Strategy & Realize Gains
 router.post('/api/copy-trading/stop', (req, res) => {
   const { subscription_id } = req.body;
+  const returnUrl = getSafeCopyReturnUrl(req);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
   const sub = db.prepare('SELECT * FROM copy_subscriptions WHERE id = ? AND user_id = ?').get(subscription_id, user.id);
 
   if (!sub || sub.status !== 'active') {
+    if (wantsJson(req)) return res.status(404).json({ success: false, error: 'Active subscription record not found.' });
     req.session.flash = { error: 'Active subscription record not found.' };
-    return res.redirect('/copy-trading/app');
+    return res.redirect(returnUrl);
   }
 
   try {
@@ -401,26 +447,204 @@ router.post('/api/copy-trading/stop', (req, res) => {
         throw new Error('Active subscription record not found or already closed.');
       }
 
-      const returnAmount = sub.allocated_amount + (sub.current_profit || 0);
+      const returnAmount = Math.max(0, +(Number(sub.allocated_amount || 0) + Number(sub.current_profit || 0)).toFixed(2));
       db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?')
         .run(returnAmount, returnAmount, user.id);
-      db.prepare("UPDATE user_crypto_balances SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(returnAmount, user.id);
+      syncUserUsdBalance(user.id);
 
       db.prepare(`
         INSERT INTO transactions (user_id, type, amount, currency, method, status, reference, description)
         VALUES (?, 'copy_settle', ?, 'USD', 'Internal', 'completed', ?, ?)
-      `).run(user.id, returnAmount, 'CPY-SET-' + Date.now(), `Copy Strategy settlement: Capital ($${sub.allocated_amount}) + Profit ($${sub.current_profit || 0})`);
+      `).run(user.id, returnAmount, 'CPY-SET-' + Date.now(), `Copy Strategy settlement: Capital ($${Number(sub.allocated_amount || 0).toFixed(2)}) + Profit ($${Number(sub.current_profit || 0).toFixed(2)})`);
 
-      return returnAmount;
+      const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(user.id);
+      return { returnAmount, newCashBalance: Number(freshUser.balance) };
     });
 
-    const returnAmount = settle();
+    const { returnAmount, newCashBalance } = settle();
     logActivity(user.id, 'COPY_STOP', `Settled copy subscription #${sub.id} with return of $${returnAmount}`, req);
-    req.session.flash = { success: `Strategy stopped. $${returnAmount.toFixed(2)} returned to your main cash balance.` };
+    if (wantsJson(req)) {
+      return res.json({ success: true, returnAmount, newCashBalance });
+    }
+    req.session.flash = { success: `Strategy stopped. $${returnAmount.toFixed(2)} returned to your brokerage cash balance.` };
   } catch (err) {
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: err.message || 'Error stopping copy strategy.' });
     req.session.flash = { error: err.message || 'Error stopping copy strategy.' };
   }
-  res.redirect('/copy-trading/app');
+  res.redirect(returnUrl);
+});
+
+// Top Up Active Copy Sleeve from Brokerage Cash
+router.post('/api/copy-trading/top-up', (req, res) => {
+  const { subscription_id, amount } = req.body;
+  const returnUrl = getSafeCopyReturnUrl(req);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
+  const topUpAmount = +parseFloat(amount).toFixed(2);
+
+  if (!Number.isFinite(topUpAmount) || topUpAmount < 10) {
+    const msg = 'Minimum top-up amount is $10.00 USD.';
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: msg });
+    req.session.flash = { error: msg };
+    return res.redirect(returnUrl);
+  }
+
+  try {
+    const result = db.transaction(() => {
+      const sub = db.prepare(`
+        SELECT cs.*, mt.name as master_name
+        FROM copy_subscriptions cs
+        JOIN master_traders mt ON cs.master_id = mt.id
+        WHERE cs.id = ? AND cs.user_id = ? AND cs.status = 'active'
+      `).get(subscription_id, user.id);
+      if (!sub) throw new Error('Active copy subscription not found.');
+
+      const updUser = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
+        .run(topUpAmount, topUpAmount, user.id, topUpAmount);
+      if (updUser.changes === 0) throw new Error('Insufficient brokerage cash balance.');
+      syncUserUsdBalance(user.id);
+
+      const updSub = db.prepare("UPDATE copy_subscriptions SET allocated_amount = ROUND(allocated_amount + ?, 2) WHERE id = ? AND user_id = ? AND status = 'active'")
+        .run(topUpAmount, sub.id, user.id);
+      if (updSub.changes === 0) throw new Error('Copy subscription is no longer active.');
+
+      db.prepare(`
+        INSERT INTO transactions (user_id, type, amount, currency, method, status, reference, description)
+        VALUES (?, 'copy_topup', ?, 'USD', 'Internal', 'completed', ?, ?)
+      `).run(user.id, -topUpAmount, 'CPY-TOP-' + Date.now(), `Added funds to ${sub.master_name} copy sleeve (+$${topUpAmount.toFixed(2)})`);
+
+      const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(user.id);
+      const freshSub = db.prepare('SELECT allocated_amount FROM copy_subscriptions WHERE id = ?').get(sub.id);
+      return {
+        subscriptionId: sub.id,
+        masterName: sub.master_name,
+        allocatedAmount: Number(freshSub.allocated_amount),
+        newCashBalance: Number(freshUser.balance)
+      };
+    })();
+
+    logActivity(user.id, 'COPY_TOPUP', `Added $${topUpAmount.toFixed(2)} to copy subscription #${result.subscriptionId} (${result.masterName})`, req);
+    if (wantsJson(req)) {
+      return res.json({
+        success: true,
+        subscriptionId: result.subscriptionId,
+        addedAmount: topUpAmount,
+        allocatedAmount: result.allocatedAmount,
+        newCashBalance: result.newCashBalance
+      });
+    }
+    req.session.flash = { success: `Added $${topUpAmount.toFixed(2)} from brokerage cash to ${result.masterName}.` };
+  } catch (err) {
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: err.message || 'Error adding funds to copy strategy.' });
+    req.session.flash = { error: err.message || 'Error adding funds to copy strategy.' };
+  }
+  res.redirect(returnUrl);
+});
+
+// Harvest Accrued Profit from Active Copy Sleeve into Brokerage Cash
+router.post('/api/copy-trading/harvest', (req, res) => {
+  const { subscription_id } = req.body;
+  const returnUrl = getSafeCopyReturnUrl(req);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
+
+  try {
+    const result = db.transaction(() => {
+      const sub = db.prepare(`
+        SELECT cs.*, mt.name as master_name
+        FROM copy_subscriptions cs
+        JOIN master_traders mt ON cs.master_id = mt.id
+        WHERE cs.id = ? AND cs.user_id = ? AND cs.status = 'active'
+      `).get(subscription_id, user.id);
+      if (!sub) throw new Error('Active copy subscription not found.');
+
+      const profitToHarvest = +Number(sub.current_profit || 0).toFixed(2);
+      if (profitToHarvest < 1.00) {
+        throw new Error('At least $1.00 in accrued profit is required to harvest.');
+      }
+
+      const updSub = db.prepare(`
+        UPDATE copy_subscriptions
+        SET current_profit = 0.00, harvested_profit = ROUND(COALESCE(harvested_profit, 0) + ?, 2)
+        WHERE id = ? AND user_id = ? AND status = 'active' AND current_profit >= ?
+      `).run(profitToHarvest, sub.id, user.id, profitToHarvest);
+      if (updSub.changes === 0) throw new Error('Profit balance changed. Please try again.');
+
+      db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?')
+        .run(profitToHarvest, profitToHarvest, user.id);
+      syncUserUsdBalance(user.id);
+
+      db.prepare(`
+        INSERT INTO transactions (user_id, type, amount, currency, method, status, reference, description)
+        VALUES (?, 'copy_harvest', ?, 'USD', 'Internal', 'completed', ?, ?)
+      `).run(user.id, profitToHarvest, 'CPY-HRV-' + Date.now(), `Harvested accrued profit from ${sub.master_name} copy sleeve`);
+
+      const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(user.id);
+      const freshSub = db.prepare('SELECT harvested_profit FROM copy_subscriptions WHERE id = ?').get(sub.id);
+      return {
+        subscriptionId: sub.id,
+        masterName: sub.master_name,
+        harvestedAmount: profitToHarvest,
+        totalHarvested: Number(freshSub.harvested_profit || 0),
+        newCashBalance: Number(freshUser.balance)
+      };
+    })();
+
+    logActivity(user.id, 'COPY_HARVEST', `Harvested $${result.harvestedAmount.toFixed(2)} from copy subscription #${result.subscriptionId} (${result.masterName})`, req);
+    if (wantsJson(req)) {
+      return res.json({
+        success: true,
+        subscriptionId: result.subscriptionId,
+        harvestedAmount: result.harvestedAmount,
+        totalHarvested: result.totalHarvested,
+        newCashBalance: result.newCashBalance
+      });
+    }
+    req.session.flash = { success: `Harvested $${result.harvestedAmount.toFixed(2)} into your brokerage cash balance.` };
+  } catch (err) {
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: err.message || 'Error harvesting copy profit.' });
+    req.session.flash = { error: err.message || 'Error harvesting copy profit.' };
+  }
+  res.redirect(returnUrl);
+});
+
+// Set / Update / Clear Copy Stop-Loss Guardrail
+router.post('/api/copy-trading/stop-loss', (req, res) => {
+  const { subscription_id } = req.body;
+  const returnUrl = getSafeCopyReturnUrl(req);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
+  const rawSl = String(req.body.stop_loss_pct ?? '').trim();
+
+  let stopLossPct = null;
+  if (rawSl !== '' && rawSl !== '0') {
+    const parsedSl = parseFloat(rawSl);
+    if (!Number.isFinite(parsedSl) || parsedSl < 5 || parsedSl > 90) {
+      const msg = 'Stop-Loss guardrail must be between 5% and 90% (or left off).';
+      if (wantsJson(req)) return res.status(400).json({ success: false, error: msg });
+      req.session.flash = { error: msg };
+      return res.redirect(returnUrl);
+    }
+    stopLossPct = +parsedSl.toFixed(1);
+  }
+
+  try {
+    const upd = db.prepare("UPDATE copy_subscriptions SET stop_loss_pct = ? WHERE id = ? AND user_id = ? AND status = 'active'")
+      .run(stopLossPct, subscription_id, user.id);
+    if (upd.changes === 0) {
+      const msg = 'Active copy subscription not found.';
+      if (wantsJson(req)) return res.status(404).json({ success: false, error: msg });
+      req.session.flash = { error: msg };
+      return res.redirect(returnUrl);
+    }
+
+    logActivity(user.id, 'COPY_STOPLOSS', `Set copy subscription #${subscription_id} stop-loss to ${stopLossPct ? `-${stopLossPct}%` : 'OFF'}`, req);
+    if (wantsJson(req)) {
+      return res.json({ success: true, subscriptionId: Number(subscription_id), stopLossPct });
+    }
+    req.session.flash = { success: stopLossPct ? `Copy Stop-Loss guardrail updated to -${stopLossPct}%.` : 'Copy Stop-Loss guardrail disabled.' };
+  } catch (err) {
+    if (wantsJson(req)) return res.status(400).json({ success: false, error: err.message || 'Error updating stop-loss.' });
+    req.session.flash = { error: err.message || 'Error updating stop-loss.' };
+  }
+  res.redirect(returnUrl);
 });
 
 // 4. Deposit Station with Dynamic Wallets & Payment Proof Submission
