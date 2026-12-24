@@ -6,7 +6,92 @@ const { distributeQuarterlyDividends } = require('../services/dripService');
 const { STOCK_BASKETS } = require('../services/stockBasketService');
 const { getLivePrices } = require('../services/livePriceService');
 
+// Metadata for supported retirement & custodial subaccount structures
+const RETIREMENT_ACCOUNT_META = {
+  roth_ira: {
+    label: 'Roth IRA',
+    prefix: 'IRA-',
+    defaultLimit: 7000.00,
+    isTaxable: false,
+    isUnlimited: false,
+    taxForm: 'IRS Form 5498',
+    taxBadge: 'Tax-Free Compounding',
+    taxNotice: 'All earnings and capital gains within this custodial account qualify for 100% tax-free compounding under IRS Section 408A.'
+  },
+  traditional_ira: {
+    label: 'Traditional IRA',
+    prefix: 'IRA-',
+    defaultLimit: 7000.00,
+    isTaxable: false,
+    isUnlimited: false,
+    taxForm: 'IRS Form 5498',
+    taxBadge: 'Tax-Deferred',
+    taxNotice: 'Contributions may be tax-deductible and earnings compound tax-deferred until distribution under IRS Section 408.'
+  },
+  sep_ira: {
+    label: 'SEP / Solo 401(k)',
+    prefix: 'SEP-',
+    defaultLimit: 69000.00,
+    isTaxable: false,
+    isUnlimited: false,
+    taxForm: 'IRS Form 5498',
+    taxBadge: 'Employer Deductible',
+    taxNotice: 'Employer-deductible retirement vehicle with elevated annual contribution limits under IRS Section 408(k).'
+  },
+  rollover_401k: {
+    label: '401(k) Rollover IRA',
+    prefix: 'RLV-',
+    defaultLimit: 7000.00,
+    isTaxable: false,
+    isUnlimited: false,
+    taxForm: 'IRS Form 5498',
+    taxBadge: 'Direct Rollover',
+    taxNotice: 'Qualified direct 401(k) rollover custodial vault preserving tax-deferred retirement status.'
+  },
+  taxable_brokerage: {
+    label: 'Retirement Taxable Brokerage',
+    prefix: 'RTB-',
+    defaultLimit: 0.00,
+    isTaxable: true,
+    isUnlimited: true,
+    taxForm: 'IRS Form 1099-B / 1099-DIV',
+    taxBadge: 'Taxable · Unlimited Cap',
+    taxNotice: 'This segregated Retirement Taxable Brokerage account has no IRS annual contribution cap, no age-based withdrawal penalties, and no RMDs. Realized gains and dividends are subject to standard capital gains and dividend tax reporting (Form 1099-B / 1099-DIV).'
+  }
+};
 
+const getAccountMeta = (accountType) => {
+  return RETIREMENT_ACCOUNT_META[accountType] || RETIREMENT_ACCOUNT_META.roth_ira;
+};
+
+const isUnlimitedContributionAccount = (account) => {
+  return Boolean(account && (account.account_type === 'taxable_brokerage' || Number(account.annual_limit || 0) <= 0));
+};
+
+const syncUserUsdBalance = (userId) => {
+  const upd = db.prepare("UPDATE user_crypto_balances SET balance = (SELECT balance FROM users WHERE id = ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(userId, userId);
+  if (upd.changes === 0) {
+    db.prepare("INSERT INTO user_crypto_balances (user_id, asset_symbol, asset_name, asset_type, balance, icon, rate_usd, updated_at) VALUES (?, 'USD', 'US Dollar', 'fiat', (SELECT balance FROM users WHERE id = ?), '', 1.0, CURRENT_TIMESTAMP)").run(userId, userId);
+  }
+};
+
+const resolveUserRetirementAccount = (userId, accountId, autoProvision = true) => {
+  const parsedId = Number(accountId);
+  if (Number.isInteger(parsedId) && parsedId > 0) {
+    return db.prepare('SELECT * FROM retirement_accounts WHERE id = ? AND user_id = ?').get(parsedId, userId) || null;
+  }
+
+  let account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ? ORDER BY id ASC LIMIT 1').get(userId);
+  if (!account && autoProvision) {
+    const accNum = 'IRA-' + (80000 + Number(userId)) + '-' + Math.floor(1000 + Math.random() * 9000);
+    db.prepare(`
+      INSERT INTO retirement_accounts (user_id, account_type, account_number, balance, equity, total_contributed, annual_limit, drip_enabled, status)
+      VALUES (?, 'roth_ira', ?, 0.00, 0.00, 0.00, 7000.00, 1, 'active')
+    `).run(userId, accNum);
+    account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ? ORDER BY id ASC LIMIT 1').get(userId);
+  }
+  return account || null;
+};
 
 // Helper to get live or cached asset price for retirement valuations & trades
 const getRetirementAssetRate = (symbol) => {
@@ -82,63 +167,64 @@ const spotPrices = {
   'SOL': 156.20
 };
 
-// GET /retirement (Public Showcase & Interactive Nest-Egg Calculator)
+// GET /retirement (Public Showcase & Retirement Vehicles)
 router.get('/retirement', (req, res) => {
   res.render('public/retirement', {
-    title: 'Institutional Retirement Accounts (IRAs & 401k) | Mainstreet Capital Exchange',
+    title: 'Institutional Retirement Accounts (IRAs, 401k & Taxable) | Mainstreet Capital Exchange',
     user: res.locals.user || null
   });
 });
 
-// GET /api/retirement/account (Fetch active user's retirement portfolio)
+// GET /api/retirement/account (Fetch active user's retirement portfolio(s))
 router.get('/api/retirement/account', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    let account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+    let allAccounts = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ? ORDER BY id ASC').all(userId);
 
-    if (!account) {
-      // Auto-provision if none exists
-      const accNum = 'IRA-' + (80000 + Number(userId)) + '-' + Math.floor(1000 + Math.random() * 9000);
-      db.prepare(`
-        INSERT INTO retirement_accounts (user_id, account_type, account_number, balance, equity, total_contributed, annual_limit, drip_enabled, status)
-        VALUES (?, 'roth_ira', ?, 0.00, 0.00, 0.00, 7000.00, 1, 'active')
-      `).run(userId, accNum);
-      account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+    if (!allAccounts || allAccounts.length === 0) {
+      resolveUserRetirementAccount(userId, null, true);
+      allAccounts = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ? ORDER BY id ASC').all(userId);
     }
 
-    const contributions = db.prepare('SELECT * FROM retirement_contributions WHERE account_id = ? ORDER BY created_at DESC').all(account.id);
-    const rawHoldings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(account.id);
-
-    // Calculate live valuations
-    let totalHoldingsValuation = 0;
-    const holdings = rawHoldings.map(h => {
-      const liveRate = getRetirementAssetRate(h.asset_symbol) || (h.cost_basis / (h.shares_or_units || 1));
-      const marketVal = Number((h.shares_or_units * liveRate).toFixed(2));
-      const pnlDollar = Number((marketVal - h.cost_basis).toFixed(2));
-      const pnlPercent = h.cost_basis > 0 ? Number(((pnlDollar / h.cost_basis) * 100).toFixed(2)) : 0;
-      totalHoldingsValuation += marketVal;
-
+    // Sync mark-to-market equity across all retirement subaccounts
+    const syncedAccounts = allAccounts.map(acc => {
+      const rawHoldings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(acc.id);
+      let totalHoldingsVal = 0;
+      const evaluatedHoldings = rawHoldings.map(h => {
+        const liveRate = getRetirementAssetRate(h.asset_symbol) || (h.cost_basis / (h.shares_or_units || 1));
+        const marketVal = Number((h.shares_or_units * liveRate).toFixed(2));
+        const pnlDollar = Number((marketVal - h.cost_basis).toFixed(2));
+        const pnlPercent = h.cost_basis > 0 ? Number(((pnlDollar / h.cost_basis) * 100).toFixed(2)) : 0;
+        totalHoldingsVal += marketVal;
+        return { ...h, liveRate, marketVal, pnlDollar, pnlPercent };
+      });
+      const totalEquity = Number((acc.balance + totalHoldingsVal).toFixed(2));
+      if (Number(acc.equity || 0) !== totalEquity) {
+        db.prepare('UPDATE retirement_accounts SET equity = ? WHERE id = ?').run(totalEquity, acc.id);
+      }
       return {
-        ...h,
-        liveRate,
-        marketVal,
-        pnlDollar,
-        pnlPercent
+        ...acc,
+        equity: totalEquity,
+        holdings: evaluatedHoldings
       };
     });
 
-    const totalEquity = Number((account.balance + totalHoldingsValuation).toFixed(2));
+    const reqId = Number(req.query.account_id);
+    const active = (Number.isInteger(reqId) && reqId > 0)
+      ? (syncedAccounts.find(a => Number(a.id) === reqId) || null)
+      : syncedAccounts[0];
 
-    // Update equity in DB
-    db.prepare('UPDATE retirement_accounts SET equity = ? WHERE id = ?').run(totalEquity, account.id);
+    if (!active) {
+      return res.status(404).json({ success: false, error: 'Retirement account not found.' });
+    }
+
+    const contributions = db.prepare('SELECT * FROM retirement_contributions WHERE account_id = ? ORDER BY created_at DESC').all(active.id);
 
     res.json({
       success: true,
-      account: {
-        ...account,
-        equity: totalEquity
-      },
-      holdings,
+      account: active,
+      accounts: syncedAccounts,
+      holdings: active.holdings,
       contributions,
       spotPrices
     });
@@ -148,28 +234,43 @@ router.get('/api/retirement/account', requireAuth, (req, res) => {
   }
 });
 
-// POST /api/retirement/open (Open a new retirement account)
+// POST /api/retirement/open (Open a new retirement or taxable brokerage subaccount)
 router.post('/api/retirement/open', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
     const { account_type, beneficiary_name } = req.body;
 
-    const allowedTypes = ['roth_ira', 'traditional_ira', 'sep_ira', 'rollover_401k'];
+    const allowedTypes = Object.keys(RETIREMENT_ACCOUNT_META);
     const type = allowedTypes.includes(account_type) ? account_type : 'roth_ira';
+    const meta = getAccountMeta(type);
 
-    const accNum = 'IRA-' + (80000 + Number(userId)) + '-' + Math.floor(1000 + Math.random() * 9000);
-    const annualLimit = (type === 'sep_ira') ? 69000.00 : 7000.00;
+    const existing = db.prepare("SELECT * FROM retirement_accounts WHERE user_id = ? AND account_type = ? AND status = 'active' LIMIT 1").get(userId, type);
+    if (existing) {
+      return res.status(400).json({
+        success: false,
+        alreadyExists: true,
+        accountId: existing.id,
+        error: `You already have an active ${meta.label} account (#${existing.account_number}).`
+      });
+    }
+
+    const accNum = meta.prefix + (80000 + Number(userId)) + '-' + Math.floor(1000 + Math.random() * 9000);
+    const annualLimit = meta.defaultLimit;
 
     const result = db.prepare(`
       INSERT INTO retirement_accounts (user_id, account_type, account_number, balance, equity, total_contributed, annual_limit, drip_enabled, beneficiary_name, status)
       VALUES (?, ?, ?, 0.00, 0.00, 0.00, ?, 1, ?, 'active')
-    `).run(userId, type, accNum, annualLimit, beneficiary_name || null);
+    `).run(userId, type, accNum, annualLimit, beneficiary_name ? String(beneficiary_name).trim().slice(0, 120) : null);
+
+    const createdAccount = db.prepare('SELECT * FROM retirement_accounts WHERE id = ?').get(result.lastInsertRowid);
 
     res.json({
       success: true,
       accountId: result.lastInsertRowid,
       accountNumber: accNum,
-      message: `Successfully opened your ${type.replace('_', ' ').toUpperCase()} Account (#${accNum}).`
+      accountType: type,
+      account: createdAccount,
+      message: `Successfully opened your ${meta.label} Account (#${accNum}).`
     });
   } catch (err) {
     console.error('Error opening retirement account:', err);
@@ -177,56 +278,66 @@ router.post('/api/retirement/open', requireAuth, (req, res) => {
   }
 });
 
-// POST /api/retirement/contribute (Contribute funds from main USD balance into IRA)
+// POST /api/retirement/contribute (Contribute/fund from main USD balance into selected retirement subaccount)
 router.post('/api/retirement/contribute', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    const { amount, source_type } = req.body;
+    const { amount, source_type, account_id } = req.body;
     const contributeAmount = parseFloat(amount);
 
-    if (isNaN(contributeAmount) || contributeAmount <= 0) {
+    if (!Number.isFinite(contributeAmount) || contributeAmount <= 0) {
       return res.status(400).json({ success: false, error: 'Please specify a valid contribution amount.' });
     }
 
     const executeContribution = db.transaction(() => {
-      const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+      const account = resolveUserRetirementAccount(userId, account_id, false);
       if (!account) {
         throw new Error('Retirement account not found.');
       }
+      const meta = getAccountMeta(account.account_type);
 
-      // Check IRS Annual Contribution Cap
-      const remainingLimit = account.annual_limit - account.total_contributed;
-      if (contributeAmount > remainingLimit) {
-        throw new Error(`Contribution of $${contributeAmount.toLocaleString()} exceeds your remaining 2026 tax-year limit ($${remainingLimit.toLocaleString()}).`);
+      // Enforce IRS Annual Contribution Cap only for capped tax-advantaged IRAs
+      if (!isUnlimitedContributionAccount(account)) {
+        const remainingLimit = Number(account.annual_limit || 0) - Number(account.total_contributed || 0);
+        if (contributeAmount > remainingLimit) {
+          throw new Error(`Contribution of $${contributeAmount.toLocaleString()} exceeds your remaining 2026 tax-year limit ($${Math.max(0, remainingLimit).toLocaleString()}).`);
+        }
       }
 
-      // Check main balance
-      const user = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
-      if (!user || user.balance < contributeAmount) {
-        throw new Error(`Insufficient available cash ($${user ? user.balance.toFixed(2) : 0} USD). Please fund your trading balance first.`);
+      // Atomic conditional balance deduction
+      const updUser = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
+        .run(contributeAmount, contributeAmount, userId, contributeAmount);
+      if (updUser.changes === 0) {
+        const user = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
+        throw new Error(`Insufficient available cash ($${user ? Number(user.balance).toFixed(2) : '0.00'} USD). Please fund your trading balance first.`);
       }
 
-      // Execute atomic transfer
-      db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ?').run(contributeAmount, contributeAmount, userId);
-      db.prepare("UPDATE user_crypto_balances SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(contributeAmount, userId);
-      db.prepare('UPDATE retirement_accounts SET balance = balance + ?, equity = equity + ?, total_contributed = total_contributed + ? WHERE id = ?').run(contributeAmount, contributeAmount, contributeAmount, account.id);
+      syncUserUsdBalance(userId);
+      db.prepare('UPDATE retirement_accounts SET balance = balance + ?, equity = equity + ?, total_contributed = total_contributed + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+        .run(contributeAmount, contributeAmount, contributeAmount, account.id);
 
-      // Record contribution ledger
+      const note = meta.isTaxable ? 'Taxable Retirement Brokerage Funding' : 'Annual IRA Contribution';
       db.prepare(`
         INSERT INTO retirement_contributions (account_id, user_id, amount, source_type, tax_year, notes)
-        VALUES (?, ?, ?, ?, 2026, 'Annual IRA Contribution')
-      `).run(account.id, userId, contributeAmount, source_type || 'cash_balance');
+        VALUES (?, ?, ?, ?, 2026, ?)
+      `).run(account.id, userId, contributeAmount, source_type || 'cash_balance', note);
 
-      // Record user transaction
+      const refPrefix = meta.isTaxable ? 'TXE-RTB-' : 'TXE-IRA-';
       db.prepare(`
         INSERT INTO transactions (user_id, type, amount, currency, status, method, reference, description)
         VALUES (?, 'transfer', ?, 'USD', 'completed', 'Internal Transfer', ?, ?)
-      `).run(userId, contributeAmount, 'TXE-IRA-' + Date.now(), `Contribution to Retirement Account #${account.account_number}`);
+      `).run(userId, contributeAmount, refPrefix + Date.now(), `Funding to ${meta.label} #${account.account_number}`);
 
+      const freshAcc = db.prepare('SELECT balance, equity, total_contributed FROM retirement_accounts WHERE id = ?').get(account.id);
+      const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
       return {
+        accountId: account.id,
         accountNumber: account.account_number,
-        newRetirementBalance: account.balance + contributeAmount,
-        newTotalContributed: account.total_contributed + contributeAmount
+        accountLabel: meta.label,
+        newPrimaryBalance: Number(freshUser.balance),
+        newRetirementBalance: Number(freshAcc.balance),
+        newRetirementEquity: Number(freshAcc.equity),
+        newTotalContributed: Number(freshAcc.total_contributed)
       };
     });
 
@@ -234,13 +345,12 @@ router.post('/api/retirement/contribute', requireAuth, (req, res) => {
 
     res.json({
       success: true,
-      message: `Successfully contributed $${contributeAmount.toLocaleString()} USD to your Retirement Account (#${result.accountNumber}).`,
-      newRetirementBalance: result.newRetirementBalance,
-      newTotalContributed: result.newTotalContributed
+      message: `Successfully funded $${contributeAmount.toLocaleString()} USD into your ${result.accountLabel} (#${result.accountNumber}).`,
+      ...result
     });
   } catch (err) {
     console.error('Error contributing to retirement:', err.message);
-    res.status(400).json({ success: false, error: err.message || 'Internal error processing retirement contribution.' });
+    res.status(400).json({ success: false, error: err.message || 'Internal error processing retirement funding.' });
   }
 });
 
@@ -248,78 +358,90 @@ router.post('/api/retirement/contribute', requireAuth, (req, res) => {
 router.post('/api/retirement/transfer', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    const { direction, amount } = req.body;
+    const { direction, amount, account_id } = req.body;
     const transferAmount = parseFloat(amount);
 
-    if (isNaN(transferAmount) || transferAmount <= 0) {
+    if (!Number.isFinite(transferAmount) || transferAmount <= 0) {
       return res.status(400).json({ success: false, error: 'Please enter a valid transfer amount.' });
     }
 
     const executeTransfer = db.transaction(() => {
-      let account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+      const account = resolveUserRetirementAccount(userId, account_id, !account_id);
       if (!account) {
-        const accNum = 'IRA-' + (80000 + Number(userId)) + '-' + Math.floor(1000 + Math.random() * 9000);
-        db.prepare(`
-          INSERT INTO retirement_accounts (user_id, account_type, account_number, balance, equity, total_contributed, annual_limit, drip_enabled, status)
-          VALUES (?, 'roth_ira', ?, 0.00, 0.00, 0.00, 7000.00, 1, 'active')
-        `).run(userId, accNum);
-        account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+        throw new Error('Selected retirement subaccount was not found.');
       }
+      const meta = getAccountMeta(account.account_type);
 
       const user = db.prepare('SELECT balance, equity FROM users WHERE id = ?').get(userId);
       if (!user) throw new Error('User record not found.');
 
       if (direction === 'retirement_to_primary') {
-        if (account.balance < transferAmount) {
-          throw new Error('Insufficient unallocated retirement cash ($' + account.balance.toFixed(2) + ' USD).');
+        const updRet = db.prepare('UPDATE retirement_accounts SET balance = balance - ?, equity = equity - ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND balance >= ?')
+          .run(transferAmount, transferAmount, account.id, transferAmount);
+        if (updRet.changes === 0) {
+          throw new Error(`Insufficient unallocated cash ($${Number(account.balance || 0).toFixed(2)} USD) in ${meta.label}.`);
         }
 
-        db.prepare('UPDATE retirement_accounts SET balance = balance - ?, equity = equity - ? WHERE id = ?').run(transferAmount, transferAmount, account.id);
         db.prepare('UPDATE users SET balance = balance + ?, equity = equity + ? WHERE id = ?').run(transferAmount, transferAmount, userId);
-        db.prepare("UPDATE user_crypto_balances SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(transferAmount, userId);
+        syncUserUsdBalance(userId);
 
         db.prepare(`
           INSERT INTO transactions (user_id, type, amount, currency, status, method, reference, description)
           VALUES (?, 'transfer', ?, 'USD', 'completed', 'Subaccount Transfer', ?, ?)
-        `).run(userId, transferAmount, 'TXE-SUB-' + Date.now(), 'Internal Transfer from Retirement #' + account.account_number + ' to Primary Brokerage');
+        `).run(userId, transferAmount, 'TXE-SUB-' + Date.now(), `Internal Transfer from ${meta.label} #${account.account_number} to Primary Brokerage`);
 
+        const freshAcc = db.prepare('SELECT balance, equity, total_contributed FROM retirement_accounts WHERE id = ?').get(account.id);
+        const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
         return {
           direction: 'retirement_to_primary',
+          accountId: account.id,
           accountNumber: account.account_number,
-          newPrimaryBalance: user.balance + transferAmount,
-          newRetirementBalance: account.balance - transferAmount,
-          message: 'Transferred $' + transferAmount.toLocaleString(undefined, {minimumFractionDigits: 2}) + ' from Retirement (#' + account.account_number + ') to Primary Brokerage Account.'
+          newPrimaryBalance: Number(freshUser.balance),
+          newRetirementBalance: Number(freshAcc.balance),
+          newRetirementEquity: Number(freshAcc.equity),
+          newTotalContributed: Number(freshAcc.total_contributed),
+          message: `Transferred $${transferAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} from ${meta.label} (#${account.account_number}) to Primary Brokerage Account.`
         };
       } else {
-        const remainingLimit = account.annual_limit - account.total_contributed;
-        if (transferAmount > remainingLimit) {
-          throw new Error('Contribution of $' + transferAmount.toLocaleString() + ' exceeds your remaining 2026 tax-year limit ($' + remainingLimit.toLocaleString() + ').');
+        if (!isUnlimitedContributionAccount(account)) {
+          const remainingLimit = Number(account.annual_limit || 0) - Number(account.total_contributed || 0);
+          if (transferAmount > remainingLimit) {
+            throw new Error(`Contribution of $${transferAmount.toLocaleString()} exceeds your remaining 2026 tax-year limit ($${Math.max(0, remainingLimit).toLocaleString()}).`);
+          }
         }
 
-        if (user.balance < transferAmount) {
-          throw new Error('Insufficient available cash ($' + user.balance.toFixed(2) + ' USD) in Primary Brokerage Account.');
+        const updUser = db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ? AND balance >= ?')
+          .run(transferAmount, transferAmount, userId, transferAmount);
+        if (updUser.changes === 0) {
+          throw new Error(`Insufficient available cash ($${Number(user.balance || 0).toFixed(2)} USD) in Primary Brokerage Account.`);
         }
 
-        db.prepare('UPDATE users SET balance = balance - ?, equity = equity - ? WHERE id = ?').run(transferAmount, transferAmount, userId);
-        db.prepare("UPDATE user_crypto_balances SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND asset_symbol = 'USD'").run(transferAmount, userId);
-        db.prepare('UPDATE retirement_accounts SET balance = balance + ?, equity = equity + ?, total_contributed = total_contributed + ? WHERE id = ?').run(transferAmount, transferAmount, transferAmount, account.id);
+        syncUserUsdBalance(userId);
+        db.prepare('UPDATE retirement_accounts SET balance = balance + ?, equity = equity + ?, total_contributed = total_contributed + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .run(transferAmount, transferAmount, transferAmount, account.id);
 
+        const contribNote = meta.isTaxable ? 'Subaccount Transfer into Taxable Retirement Brokerage' : 'Subaccount Transfer into IRA';
         db.prepare(`
           INSERT INTO retirement_contributions (account_id, user_id, amount, source_type, tax_year, notes)
-          VALUES (?, ?, ?, 'primary_brokerage', 2026, 'Subaccount Transfer into IRA')
-        `).run(account.id, userId, transferAmount);
+          VALUES (?, ?, ?, 'primary_brokerage', 2026, ?)
+        `).run(account.id, userId, transferAmount, contribNote);
 
         db.prepare(`
           INSERT INTO transactions (user_id, type, amount, currency, status, method, reference, description)
           VALUES (?, 'transfer', ?, 'USD', 'completed', 'Subaccount Transfer', ?, ?)
-        `).run(userId, transferAmount, 'TXE-SUB-' + Date.now(), 'Internal Transfer from Primary Brokerage to Retirement #' + account.account_number);
+        `).run(userId, transferAmount, 'TXE-SUB-' + Date.now(), `Internal Transfer from Primary Brokerage to ${meta.label} #${account.account_number}`);
 
+        const freshAcc = db.prepare('SELECT balance, equity, total_contributed FROM retirement_accounts WHERE id = ?').get(account.id);
+        const freshUser = db.prepare('SELECT balance FROM users WHERE id = ?').get(userId);
         return {
           direction: 'primary_to_retirement',
+          accountId: account.id,
           accountNumber: account.account_number,
-          newPrimaryBalance: user.balance - transferAmount,
-          newRetirementBalance: account.balance + transferAmount,
-          message: 'Transferred $' + transferAmount.toLocaleString(undefined, {minimumFractionDigits: 2}) + ' from Primary Brokerage to Retirement (#' + account.account_number + ').'
+          newPrimaryBalance: Number(freshUser.balance),
+          newRetirementBalance: Number(freshAcc.balance),
+          newRetirementEquity: Number(freshAcc.equity),
+          newTotalContributed: Number(freshAcc.total_contributed),
+          message: `Transferred $${transferAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} from Primary Brokerage to ${meta.label} (#${account.account_number}).`
         };
       }
     });
@@ -332,136 +454,152 @@ router.post('/api/retirement/transfer', requireAuth, (req, res) => {
   }
 });
 
-// POST /api/retirement/invest (Allocate retirement cash into stocks, baskets, or crypto)
+// POST /api/retirement/invest (Allocate retirement cash into stocks or crypto)
 router.post('/api/retirement/invest', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    const { asset_symbol, asset_name, asset_type, amount, icon } = req.body;
+    const { asset_symbol, asset_name, asset_type, amount, icon, account_id } = req.body;
     const investAmount = parseFloat(amount);
 
-    if (isNaN(investAmount) || investAmount <= 0) {
+    if (!Number.isFinite(investAmount) || investAmount <= 0) {
       return res.status(400).json({ success: false, error: 'Please enter a valid allocation amount.' });
     }
 
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
-    if (!account || account.balance < investAmount) {
-      return res.status(400).json({
-        success: false,
-        error: `Insufficient unallocated retirement cash ($${account ? account.balance.toFixed(2) : 0} USD). Please contribute funds first.`
-      });
-    }
+    const executeInvest = db.transaction(() => {
+      const account = resolveUserRetirementAccount(userId, account_id, false);
+      if (!account) {
+        throw new Error('Retirement account not found.');
+      }
+      const meta = getAccountMeta(account.account_type);
 
-    const price = getRetirementAssetRate(asset_symbol) || 100.0;
-    const units = investAmount / price;
+      const updBal = db.prepare('UPDATE retirement_accounts SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND balance >= ?')
+        .run(investAmount, account.id, investAmount);
+      if (updBal.changes === 0) {
+        throw new Error(`Insufficient unallocated cash ($${Number(account.balance || 0).toFixed(2)} USD) in ${meta.label}. Please fund this account first.`);
+      }
 
-    // Deduct retirement cash
-    db.prepare('UPDATE retirement_accounts SET balance = balance - ? WHERE id = ?').run(investAmount, account.id);
+      const price = getRetirementAssetRate(asset_symbol) || 100.0;
+      const units = investAmount / price;
 
-    // Insert or update holding
-    const existingHolding = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ? AND asset_symbol = ?').get(account.id, asset_symbol);
-    if (existingHolding) {
-      db.prepare(`
-        UPDATE retirement_holdings 
-        SET shares_or_units = shares_or_units + ?, cost_basis = cost_basis + ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(units, investAmount, existingHolding.id);
-    } else {
-      db.prepare(`
-        INSERT INTO retirement_holdings (account_id, asset_symbol, asset_name, asset_type, shares_or_units, cost_basis, icon)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(account.id, asset_symbol, asset_name || asset_symbol, asset_type || 'stock', units, investAmount, icon || '📈');
-    }
+      const existingHolding = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ? AND asset_symbol = ?').get(account.id, asset_symbol);
+      if (existingHolding) {
+        db.prepare(`
+          UPDATE retirement_holdings
+          SET shares_or_units = shares_or_units + ?, cost_basis = cost_basis + ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(units, investAmount, existingHolding.id);
+      } else {
+        db.prepare(`
+          INSERT INTO retirement_holdings (account_id, asset_symbol, asset_name, asset_type, shares_or_units, cost_basis, icon)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(account.id, asset_symbol, asset_name || asset_symbol, asset_type || 'stock', units, investAmount, icon || '');
+      }
+
+      return { accountLabel: meta.label, accountNumber: account.account_number };
+    });
+
+    const result = executeInvest();
 
     res.json({
       success: true,
-      message: `Successfully allocated $${investAmount.toLocaleString()} USD into ${asset_name || asset_symbol} for your Retirement Account.`
+      message: `Successfully allocated $${investAmount.toLocaleString()} USD into ${asset_name || asset_symbol} for your ${result.accountLabel} (#${result.accountNumber}).`
     });
   } catch (err) {
-    console.error('Error allocating retirement capital:', err);
-    res.status(500).json({ success: false, error: 'Failed to allocate retirement investment.' });
+    console.error('Error allocating retirement capital:', err.message);
+    res.status(400).json({ success: false, error: err.message || 'Failed to allocate retirement investment.' });
   }
 });
 
-
-// POST /api/retirement/sell (Liquidate holding back to unallocated cash inside IRA)
+// POST /api/retirement/sell (Liquidate holding back to unallocated cash inside its owning retirement subaccount)
 router.post('/api/retirement/sell', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
     const { holding_id, shares } = req.body;
     const sharesToSell = parseFloat(shares);
 
-    if (isNaN(sharesToSell) || sharesToSell <= 0) {
+    if (!Number.isFinite(sharesToSell) || sharesToSell <= 0) {
       return res.status(400).json({ success: false, error: 'Please enter a valid number of shares/units to liquidate.' });
     }
 
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
-    if (!account) {
-      return res.status(404).json({ success: false, error: 'Retirement account not found.' });
-    }
-
-    const holding = db.prepare('SELECT * FROM retirement_holdings WHERE id = ? AND account_id = ?').get(holding_id, account.id);
-    if (!holding) {
-      return res.status(404).json({ success: false, error: 'Retirement holding position not found.' });
-    }
-
-    if (sharesToSell > holding.shares_or_units + 0.00001) {
-      return res.status(400).json({
-        success: false,
-        error: `Cannot liquidate ${sharesToSell} shares. You currently own ${holding.shares_or_units} shares of ${holding.asset_symbol}.`
-      });
-    }
-
-    const livePrice = getRetirementAssetRate(holding.asset_symbol);
-    const proceeds = Number((sharesToSell * livePrice).toFixed(2));
-    const costBasisReduction = Number(((sharesToSell / holding.shares_or_units) * holding.cost_basis).toFixed(2));
-    const remainingShares = Number((holding.shares_or_units - sharesToSell).toFixed(6));
-
     const executeLiquidation = db.transaction(() => {
+      const holding = db.prepare(`
+        SELECT rh.*, ra.user_id, ra.account_type, ra.account_number, ra.balance as acc_balance
+        FROM retirement_holdings rh
+        JOIN retirement_accounts ra ON rh.account_id = ra.id
+        WHERE rh.id = ? AND ra.user_id = ?
+      `).get(holding_id, userId);
+
+      if (!holding) {
+        throw new Error('Retirement holding position not found.');
+      }
+
+      if (sharesToSell > holding.shares_or_units + 0.00001) {
+        throw new Error(`Cannot liquidate ${sharesToSell} shares. You currently own ${holding.shares_or_units} shares of ${holding.asset_symbol}.`);
+      }
+
+      const meta = getAccountMeta(holding.account_type);
+      const livePrice = getRetirementAssetRate(holding.asset_symbol);
+      const proceeds = Number((sharesToSell * livePrice).toFixed(2));
+      const costBasisReduction = Number(((sharesToSell / holding.shares_or_units) * holding.cost_basis).toFixed(2));
+      const remainingShares = Number((holding.shares_or_units - sharesToSell).toFixed(6));
+
       if (remainingShares <= 0.0001) {
         db.prepare('DELETE FROM retirement_holdings WHERE id = ?').run(holding.id);
       } else {
         db.prepare(`
-          UPDATE retirement_holdings 
+          UPDATE retirement_holdings
           SET shares_or_units = ?, cost_basis = MAX(0, cost_basis - ?), updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
         `).run(remainingShares, costBasisReduction, holding.id);
       }
 
-      // Add proceeds to unallocated retirement cash
-      db.prepare('UPDATE retirement_accounts SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(proceeds, account.id);
+      // Add proceeds to unallocated cash inside the owning subaccount
+      db.prepare('UPDATE retirement_accounts SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(proceeds, holding.account_id);
 
-      // Recalculate full retirement equity
-      const allHoldings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(account.id);
+      const allHoldings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(holding.account_id);
       let holdingsTotal = 0;
       allHoldings.forEach(h => {
         const rate = getRetirementAssetRate(h.asset_symbol);
         holdingsTotal += (h.shares_or_units * rate);
       });
-      const newEquity = Number((account.balance + proceeds + holdingsTotal).toFixed(2));
-      db.prepare('UPDATE retirement_accounts SET equity = ? WHERE id = ?').run(newEquity, account.id);
+      const updatedAcc = db.prepare('SELECT balance FROM retirement_accounts WHERE id = ?').get(holding.account_id);
+      const newEquity = Number((Number(updatedAcc.balance) + holdingsTotal).toFixed(2));
+      db.prepare('UPDATE retirement_accounts SET equity = ? WHERE id = ?').run(newEquity, holding.account_id);
 
-      // Log to retirement activity ledger
+      const taxTag = meta.isTaxable
+        ? `Taxable Proceeds — Form 1099-B Reportable: $${proceeds.toFixed(2)}`
+        : `Tax-Free Proceeds: $${proceeds.toFixed(2)}`;
+
       db.prepare(`
         INSERT INTO retirement_contributions (account_id, user_id, amount, source_type, tax_year, notes)
         VALUES (?, ?, ?, 'position_liquidation', 2026, ?)
-      `).run(account.id, userId, proceeds, `Liquidated ${sharesToSell} shares of ${holding.asset_symbol} @ ${livePrice.toFixed(2)} (Tax-Free Proceeds: ${proceeds.toFixed(2)})`);
+      `).run(holding.account_id, userId, proceeds, `Liquidated ${sharesToSell} shares of ${holding.asset_symbol} @ $${livePrice.toFixed(2)} (${taxTag})`);
 
-      return { proceeds, newBalance: account.balance + proceeds, newEquity, remainingShares };
+      return {
+        symbol: holding.asset_symbol,
+        accountId: holding.account_id,
+        accountLabel: meta.label,
+        proceeds,
+        newBalance: Number(updatedAcc.balance),
+        newEquity,
+        remainingShares
+      };
     });
 
     const result = executeLiquidation();
 
     res.json({
       success: true,
-      message: `Successfully liquidated ${sharesToSell} shares of ${holding.asset_symbol} for ${result.proceeds.toLocaleString(undefined, {minimumFractionDigits: 2})} USD. Proceeds credited to unallocated cash.`,
+      message: `Successfully liquidated ${sharesToSell} shares of ${result.symbol} for $${result.proceeds.toLocaleString(undefined, { minimumFractionDigits: 2 })} USD inside your ${result.accountLabel}.`,
+      accountId: result.accountId,
       proceeds: result.proceeds,
       newRetirementBalance: result.newBalance,
       newRetirementEquity: result.newEquity,
       remainingShares: result.remainingShares
     });
   } catch (err) {
-    console.error('Error liquidating retirement holding:', err);
-    res.status(500).json({ success: false, error: 'Failed to liquidate retirement position.' });
+    console.error('Error liquidating retirement holding:', err.message);
+    res.status(400).json({ success: false, error: err.message || 'Failed to liquidate retirement position.' });
   }
 });
 
@@ -469,14 +607,15 @@ router.post('/api/retirement/sell', requireAuth, (req, res) => {
 router.post('/api/retirement/toggle-drip', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+    const account = resolveUserRetirementAccount(userId, req.body?.account_id, false);
     if (!account) return res.status(404).json({ success: false, error: 'Retirement account not found.' });
 
     const newStatus = account.drip_enabled ? 0 : 1;
-    db.prepare('UPDATE retirement_accounts SET drip_enabled = ? WHERE id = ?').run(newStatus, account.id);
+    db.prepare('UPDATE retirement_accounts SET drip_enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(newStatus, account.id);
 
     res.json({
       success: true,
+      accountId: account.id,
       drip_enabled: newStatus,
       message: newStatus ? 'Dividend Reinvestment (DRIP) activated: all payouts automatically buy fractional shares.' : 'DRIP deactivated: dividends credited as unallocated cash.'
     });
@@ -485,12 +624,11 @@ router.post('/api/retirement/toggle-drip', requireAuth, (req, res) => {
   }
 });
 
-
 // POST /api/retirement/invest-basket (Allocate retirement cash into Thematic Baskets)
 router.post('/api/retirement/invest-basket', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    const { basket_id, amount } = req.body;
+    const { basket_id, amount, account_id } = req.body;
     const numAmount = parseFloat(amount);
 
     const basket = STOCK_BASKETS[basket_id];
@@ -498,71 +636,73 @@ router.post('/api/retirement/invest-basket', requireAuth, (req, res) => {
       return res.status(400).json({ success: false, error: 'Thematic basket not found.' });
     }
 
-    if (isNaN(numAmount) || numAmount < basket.minInvestment) {
+    if (!Number.isFinite(numAmount) || numAmount < basket.minInvestment) {
       return res.status(400).json({ success: false, error: `Minimum allocation for this basket is $${basket.minInvestment}.` });
     }
 
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
-    if (!account) {
-      return res.status(404).json({ success: false, error: 'Retirement account not found.' });
-    }
-
-    if (account.balance < numAmount) {
-      return res.status(400).json({ 
-        success: false, 
-        error: `Insufficient unallocated retirement cash balance ($${account.balance.toLocaleString()} available). Please contribute funds first.` 
-      });
-    }
-
-    // Deduct cash balance
-    db.prepare('UPDATE retirement_accounts SET balance = balance - ? WHERE id = ?').run(numAmount, account.id);
-
-    // Allocate across constituent holdings according to their weights
-    basket.holdings.forEach(holding => {
-      const stockAlloc = Number((numAmount * holding.weight).toFixed(2));
-      const stockPrice = getRetirementAssetRate(holding.symbol) || 150.0;
-      const shares = Number((stockAlloc / stockPrice).toFixed(4));
-
-      const existingHolding = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ? AND asset_symbol = ?').get(account.id, holding.symbol);
-      if (existingHolding) {
-        db.prepare(`
-          UPDATE retirement_holdings 
-          SET shares_or_units = shares_or_units + ?, cost_basis = cost_basis + ?, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ?
-        `).run(shares, stockAlloc, existingHolding.id);
-      } else {
-        db.prepare(`
-          INSERT INTO retirement_holdings (account_id, asset_symbol, asset_name, asset_type, shares_or_units, cost_basis, icon)
-          VALUES (?, ?, ?, 'stock', ?, ?, '🧺')
-        `).run(account.id, holding.symbol, holding.name, shares, stockAlloc);
+    const executeBasket = db.transaction(() => {
+      const account = resolveUserRetirementAccount(userId, account_id, false);
+      if (!account) {
+        throw new Error('Retirement account not found.');
       }
+      const meta = getAccountMeta(account.account_type);
+
+      const updBal = db.prepare('UPDATE retirement_accounts SET balance = balance - ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND balance >= ?')
+        .run(numAmount, account.id, numAmount);
+      if (updBal.changes === 0) {
+        throw new Error(`Insufficient unallocated cash balance ($${Number(account.balance || 0).toLocaleString()} available) in ${meta.label}. Please fund this account first.`);
+      }
+
+      basket.holdings.forEach(holding => {
+        const stockAlloc = Number((numAmount * holding.weight).toFixed(2));
+        const stockPrice = getRetirementAssetRate(holding.symbol) || 150.0;
+        const shares = Number((stockAlloc / stockPrice).toFixed(4));
+
+        const existingHolding = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ? AND asset_symbol = ?').get(account.id, holding.symbol);
+        if (existingHolding) {
+          db.prepare(`
+            UPDATE retirement_holdings
+            SET shares_or_units = shares_or_units + ?, cost_basis = cost_basis + ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(shares, stockAlloc, existingHolding.id);
+        } else {
+          db.prepare(`
+            INSERT INTO retirement_holdings (account_id, asset_symbol, asset_name, asset_type, shares_or_units, cost_basis, icon)
+            VALUES (?, ?, ?, 'stock', ?, ?, '')
+          `).run(account.id, holding.symbol, holding.name, shares, stockAlloc);
+        }
+      });
+
+      db.prepare(`
+        INSERT INTO retirement_contributions (account_id, user_id, amount, source_type, tax_year, notes)
+        VALUES (?, ?, ?, 'basket_allocation', 2026, ?)
+      `).run(account.id, userId, numAmount, `Allocated $${numAmount.toLocaleString()} into ${basket.name} thematic basket`);
+
+      return { accountLabel: meta.label };
     });
 
-    // Record activity
-    db.prepare(`
-      INSERT INTO retirement_contributions (account_id, user_id, amount, source_type, tax_year, notes)
-      VALUES (?, ?, ?, 'basket_allocation', 2026, ?)
-    `).run(account.id, userId, numAmount, `Allocated $${numAmount.toLocaleString()} into ${basket.name} thematic basket`);
+    const result = executeBasket();
 
     res.json({
       success: true,
-      message: `Successfully allocated $${numAmount.toLocaleString()} USD across ${basket.holdings.length} stocks in the ${basket.name} basket.`,
+      message: `Successfully allocated $${numAmount.toLocaleString()} USD across ${basket.holdings.length} stocks in the ${basket.name} basket (${result.accountLabel}).`,
       basketName: basket.name
     });
   } catch (err) {
-    console.error('Error allocating retirement basket:', err);
-    res.status(500).json({ success: false, error: 'Failed to allocate thematic basket inside retirement account.' });
+    console.error('Error allocating retirement basket:', err.message);
+    res.status(400).json({ success: false, error: err.message || 'Failed to allocate thematic basket inside retirement account.' });
   }
 });
 
-// GET /api/retirement/statement (Generate official Tax-Year 2026 / Form 5498 Custodial Report)
+// GET /api/retirement/statement (Generate official Tax-Year 2026 / Form 5498 or Form 1099-B/1099-DIV Report)
 router.get('/api/retirement/statement', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
     const user = db.prepare('SELECT id, name, email, country FROM users WHERE id = ?').get(userId);
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+    const account = resolveUserRetirementAccount(userId, req.query.account_id, false);
     if (!account) return res.status(404).json({ success: false, error: 'Retirement account not found.' });
 
+    const meta = getAccountMeta(account.account_type);
     const contributions = db.prepare('SELECT * FROM retirement_contributions WHERE account_id = ? ORDER BY created_at ASC').all(account.id);
     const holdings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(account.id);
 
@@ -584,18 +724,23 @@ router.get('/api/retirement/statement', requireAuth, (req, res) => {
 
     const fmv = Number((account.balance + totalHoldingsValuation).toFixed(2));
     const totalDripReinvested = contributions
-      .filter(c => c.source_type === 'drip_reinvest')
-      .reduce((sum, c) => sum + c.amount, 0);
+      .filter(c => c.source_type === 'drip_reinvest' || c.source_type === 'dividend_cash')
+      .reduce((sum, c) => sum + Number(c.amount || 0), 0);
 
     const statement = {
       institution: 'Mainstreet Capital Exchange Prime Custody Ltd',
       regulatoryJurisdiction: 'Institutional Segregated Custodial Depository',
-      custodianCode: 'MCE-IRA-SEC-5498',
+      custodianCode: meta.isTaxable ? 'MCE-RTB-1099' : 'MCE-IRA-SEC-5498',
+      statementTitle: meta.isTaxable ? 'Taxable Retirement Brokerage Statement' : 'Custodial IRA Statement',
       statementDate: new Date().toISOString().split('T')[0],
       taxYear: 2026,
       accountInfo: {
+        accountId: account.id,
         accountNumber: account.account_number,
-        accountType: account.account_type.toUpperCase().replace('_', ' '),
+        accountType: meta.label.toUpperCase(),
+        rawAccountType: account.account_type,
+        isTaxable: meta.isTaxable,
+        taxForm: meta.taxForm,
         beneficiary: user.name,
         beneficiaryEmail: user.email,
         country: user.country || 'United States',
@@ -608,8 +753,8 @@ router.get('/api/retirement/statement', requireAuth, (req, res) => {
         totalAccountFairMarketValue: fmv,
         totalLifetimeContributions: account.total_contributed,
         totalDripDividendsReinvested: Number(totalDripReinvested.toFixed(2)),
-        annualLimit2026: account.annual_limit,
-        remaining2026ContributionRoom: Math.max(0, account.annual_limit - account.total_contributed)
+        annualLimit2026: meta.isTaxable ? null : account.annual_limit,
+        remaining2026ContributionRoom: meta.isTaxable ? null : Math.max(0, account.annual_limit - account.total_contributed)
       },
       irsForm5498Simulation: {
         box1_IraContributions: account.total_contributed,
@@ -617,7 +762,7 @@ router.get('/api/retirement/statement', requireAuth, (req, res) => {
         box3_RothConversion: 0.00,
         box4_RecharacterizedContribs: 0.00,
         box5_FairMarketValueDec31: fmv,
-        taxExemptionNotice: 'All earnings and capital gains within this custodial account qualify for 100% tax-free compounding under IRS Section 408A.'
+        taxExemptionNotice: meta.taxNotice
       },
       portfolioHoldings: evaluatedHoldings,
       transactionHistory: contributions
@@ -625,7 +770,7 @@ router.get('/api/retirement/statement', requireAuth, (req, res) => {
 
     if (req.query.format !== 'json' && !req.xhr && (req.headers.accept?.includes('text/html') || !req.headers.accept?.includes('application/json'))) {
       return res.render('app/retirement-statement', {
-        title: `Tax-Year ${statement.taxYear} Form 5498 Custodial Report | Mainstreet Capital Exchange`,
+        title: `Tax-Year ${statement.taxYear} ${meta.taxForm} Report | Mainstreet Capital Exchange`,
         statement,
         user
       });
@@ -642,7 +787,7 @@ router.get('/api/retirement/statement', requireAuth, (req, res) => {
 router.post('/api/retirement/drip/trigger', requireAdmin, (req, res) => {
   try {
     const userId = req.session.userId;
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+    const account = resolveUserRetirementAccount(userId, req.body?.account_id, false);
     if (!account) return res.status(404).json({ success: false, error: 'Retirement account not found.' });
 
     const results = distributeQuarterlyDividends(account.id);
@@ -663,11 +808,11 @@ router.post('/api/retirement/drip/trigger', requireAdmin, (req, res) => {
 router.get('/api/retirement/dividends', requireAuth, (req, res) => {
   try {
     const userId = req.session.userId;
-    const account = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(userId);
+    const account = resolveUserRetirementAccount(userId, req.query.account_id, false);
     if (!account) return res.status(404).json({ success: false, error: 'Retirement account not found.' });
 
     const dividends = db.prepare(`
-      SELECT * FROM retirement_contributions 
+      SELECT * FROM retirement_contributions
       WHERE account_id = ? AND source_type IN ('drip_reinvest', 'dividend_cash')
       ORDER BY created_at DESC
     `).all(account.id);
@@ -676,6 +821,7 @@ router.get('/api/retirement/dividends', requireAuth, (req, res) => {
 
     res.json({
       success: true,
+      accountId: account.id,
       dripEnabled: Boolean(account.drip_enabled),
       totalDividendsAccrued: Number(totalDividendsAccrued.toFixed(2)),
       dividends

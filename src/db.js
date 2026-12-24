@@ -868,7 +868,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS retirement_accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
-    account_type TEXT NOT NULL, -- 'roth_ira' | 'traditional_ira' | 'sep_ira' | 'rollover_401k'
+    account_type TEXT NOT NULL, -- 'roth_ira' | 'traditional_ira' | 'sep_ira' | 'rollover_401k' | 'taxable_brokerage'
     account_number TEXT UNIQUE NOT NULL,
     balance REAL DEFAULT 0.00,
     equity REAL DEFAULT 0.00,

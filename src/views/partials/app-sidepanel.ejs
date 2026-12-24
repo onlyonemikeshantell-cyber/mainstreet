@@ -304,8 +304,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="font-mono font-semibold text-content-primary dark:text-white tabular-nums">$<%= Number(user.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span>
                         </div>
                         <div class="flex items-center justify-between">
-                            <a href="/dashboard#retirement" @click="handleItemClick('/dashboard#retirement', $event)" class="text-amber-600 dark:text-amber-400 font-medium hover:underline">Retirement IRA</a>
-                            <span class="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">$<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00' %></span>
+                            <a href="/dashboard#retirement" @click="handleItemClick('/dashboard#retirement', $event)" class="text-amber-600 dark:text-amber-400 font-medium hover:underline"><%= (typeof retirementAccounts !== 'undefined' && retirementAccounts && retirementAccounts.length > 1) ? 'Retirement Vaults' : 'Retirement IRA' %></a>
+                            <span class="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">$<%= Number(typeof retirementTotalBalance !== 'undefined' ? retirementTotalBalance : ((typeof retirementAccount !== 'undefined' && retirementAccount) ? retirementAccount.balance : 0)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span>
                         </div>
                     </div>
 

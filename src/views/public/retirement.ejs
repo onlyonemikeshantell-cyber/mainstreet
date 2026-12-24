@@ -42,9 +42,12 @@ function retirementApp() {
                 const data = await res.json();
                 if (data && data.success) {
                     this.openSuccess = data.message;
+                    if (data.accountId && typeof window !== 'undefined') {
+                        localStorage.setItem('txe_selected_retirement_id', String(data.accountId));
+                    }
                     setTimeout(() => {
-                        window.location.href = '/dashboard';
-                    }, 1500);
+                        window.location.href = '/dashboard#retirement';
+                    }, 1200);
                 } else {
                     this.openError = (data && data.error) ? data.error : 'Failed to open retirement account.';
                 }
@@ -120,7 +123,7 @@ function retirementApp() {
                 <p class="text-sm text-[#86868b] dark:text-[#a1a1a6]">Choose the optimal tax-advantaged account structure aligned with your financial timeline and tax strategy.</p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 
                 <!-- Pillar 1: Roth IRA -->
                 <div class="apple-card-elevated rounded-[28px] p-7 space-y-5 border border-black/[0.06] dark:border-white/[0.08] hover:border-emerald-500/40 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between group bg-white/80 dark:bg-[#1d1d1f]/80 backdrop-blur-2xl">
@@ -230,6 +233,36 @@ function retirementApp() {
                     </button>
                 </div>
 
+                <!-- Pillar 5: Retirement Taxable Brokerage -->
+                <div class="apple-card-elevated rounded-[28px] p-7 space-y-5 border border-black/[0.06] dark:border-white/[0.08] hover:border-sky-500/40 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between group bg-white/80 dark:bg-[#1d1d1f]/80 backdrop-blur-2xl">
+                    <div class="space-y-4">
+                        <div class="w-12 h-12 rounded-2xl bg-sky-500/10 dark:bg-sky-400/15 text-sky-600 dark:text-sky-400 border border-sky-500/20 flex items-center justify-center">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-semibold uppercase text-sky-600 dark:text-sky-400 tracking-wider block">Unlimited &middot; Flexible Access</span>
+                            <h3 class="text-xl font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] tracking-tight">Retirement Taxable Brokerage</h3>
+                        </div>
+                        <p class="text-xs text-[#86868b] dark:text-[#a1a1a6] leading-relaxed">
+                            Dedicated long-term wealth sleeve alongside your IRAs with <strong class="text-[#1d1d1f] dark:text-[#f5f5f7]">no annual contribution cap</strong>, no early-withdrawal penalties, and no RMDs.
+                        </p>
+                        <div class="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] space-y-1.5 text-xs font-sans">
+                            <div class="flex justify-between">
+                                <span class="text-[#86868b] dark:text-[#a1a1a6]">Annual Cap:</span>
+                                <span class="font-semibold text-sky-600 dark:text-sky-400">Unlimited</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-[#86868b] dark:text-[#a1a1a6]">Tax Reporting:</span>
+                                <span class="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">Form 1099-B / 1099-DIV</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" @click="openAccountModal('taxable_brokerage')" class="w-full py-3 rounded-full bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs shadow-[0_2px_12px_rgba(2,132,199,0.3)] transition active:scale-[0.98] flex items-center justify-center gap-1.5">
+                        <span>Open Taxable Retirement</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                    </button>
+                </div>
+
             </div>
 
         </div>
@@ -255,6 +288,7 @@ function retirementApp() {
                 <div>
                     <label class="block font-medium text-[#86868b] dark:text-[#a1a1a6] mb-1">Select IRA Structure *</label>
                     <select x-model="modalIraType" class="w-full bg-white dark:bg-[#161617] border border-black/[0.08] dark:border-white/[0.1] text-[#1d1d1f] dark:text-[#f5f5f7] rounded-xl px-4 py-2.5 outline-none font-medium text-xs shadow-xs">
+                        <option value="taxable_brokerage">Retirement Taxable Brokerage (Unlimited Cap · Flexible Access)</option>
                         <option value="roth_ira">Roth IRA (100% Tax-Free Returns)</option>
                         <option value="traditional_ira">Traditional IRA (Pre-Tax Deduction)</option>
                         <option value="rollover_401k">401(k) Rollover Vault (Direct Custodial Transfer)</option>
@@ -279,7 +313,7 @@ function retirementApp() {
             <div class="flex justify-end gap-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08] font-sans">
                 <button type="button" @click="openModal = false" class="px-5 py-2.5 rounded-full text-[#86868b] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] text-xs">Cancel</button>
                 <button type="button" @click="submitOpenAccount()" :disabled="openSubmitting" class="px-6 py-2.5 rounded-full bg-primary hover:bg-primary-dark text-white font-medium text-xs shadow-xs transition disabled:opacity-50 flex items-center space-x-1.5 active:scale-[0.98]">
-                    <span x-text="openSubmitting ? 'Provisioning...' : 'Open Retirement IRA &rarr;'"></span>
+                    <span x-text="openSubmitting ? 'Provisioning...' : 'Open Retirement Account →'"></span>
                 </button>
             </div>
 

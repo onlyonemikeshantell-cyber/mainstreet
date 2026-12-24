@@ -54,8 +54,14 @@ function dashboardPortfolioApp() {
         subaccountTransferSubmitting: false,
         subaccountTransferMsg: '',
         subaccountTransferError: '',
-        retirementAccountData: <%- safeJson(typeof retirementAccount !== 'undefined' ? retirementAccount : null) %>,
-        retirementHoldingsList: <%- safeJson(typeof retirementHoldings !== 'undefined' ? retirementHoldings : []) %>,
+        retirementAccountsList: <%- safeJson(typeof retirementAccounts !== 'undefined' && retirementAccounts ? retirementAccounts : (typeof retirementAccount !== 'undefined' && retirementAccount ? [Object.assign({}, retirementAccount, { holdings: typeof retirementHoldings !== 'undefined' ? retirementHoldings : [], contributions: typeof retirementContributions !== 'undefined' ? retirementContributions : [] })] : [])) %>,
+        selectedRetirementAccountId: null,
+        openRetirementModal: false,
+        newRetirementType: 'taxable_brokerage',
+        newRetirementBeneficiary: '',
+        openRetirementSubmitting: false,
+        openRetirementError: '',
+        openRetirementMsg: '',
         retirementContributeModal: false,
         retirementContributeAmount: 1000,
         retirementInvestModal: false,
@@ -67,7 +73,6 @@ function dashboardPortfolioApp() {
         retirementSellSubmitting: false,
         retirementSellMsg: '',
         retirementSellError: '',
-        retirementDripEnabled: <%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? retirementAccount.drip_enabled : 1 %>,
         retirementSubmitting: false,
         retirementMsg: '',
         retirementError: '',
@@ -114,6 +119,9 @@ function dashboardPortfolioApp() {
         copySleeveMsg: '',
 
         init() {
+            const savedRetId = (typeof window !== 'undefined') ? Number(localStorage.getItem('txe_selected_retirement_id')) : null;
+            const matchedRet = (savedRetId && this.retirementAccountsList) ? this.retirementAccountsList.find(a => Number(a.id) === savedRetId) : null;
+            this.selectedRetirementAccountId = matchedRet ? Number(matchedRet.id) : ((this.retirementAccountsList && this.retirementAccountsList[0]) ? Number(this.retirementAccountsList[0].id) : null);
             this.cashierSelectedGw = (this.cashierGateways || []).find(g => (g.currency || 'USD') !== 'USD') || (this.cashierGateways && this.cashierGateways[0]) || null;
             this.recalcPortfolioNetWorth();
             this.fetchLiveMarketRates();
@@ -381,6 +389,83 @@ function dashboardPortfolioApp() {
         get selfDirectedInvestedVal() {
             return Math.max(0, +(this.livePortfolioValuation - this.cashBalance - this.equityCopyVal).toFixed(2));
         },
+        get retirementAccountData() {
+            if (!this.retirementAccountsList || this.retirementAccountsList.length === 0) return null;
+            return this.retirementAccountsList.find(a => Number(a.id) === Number(this.selectedRetirementAccountId)) || this.retirementAccountsList[0];
+        },
+        get retirementHoldingsList() {
+            const acc = this.retirementAccountData;
+            return (acc && Array.isArray(acc.holdings)) ? acc.holdings : [];
+        },
+        get retirementDripEnabled() {
+            const acc = this.retirementAccountData;
+            return acc ? Number(acc.drip_enabled || 0) : 1;
+        },
+        get isTaxableRetirement() {
+            const acc = this.retirementAccountData;
+            return Boolean(acc && acc.account_type === 'taxable_brokerage');
+        },
+        get hasTaxableRetirement() {
+            return (this.retirementAccountsList || []).some(a => a.account_type === 'taxable_brokerage');
+        },
+        getRetirementTypeMeta(type) {
+            const map = {
+                roth_ira: { label: 'Roth IRA', shortLabel: 'Roth IRA', badge: 'Tax-Free Compounding', formLabel: 'IRS Form 5498', isTaxable: false },
+                traditional_ira: { label: 'Traditional IRA', shortLabel: 'Traditional IRA', badge: 'Tax-Deferred', formLabel: 'IRS Form 5498', isTaxable: false },
+                sep_ira: { label: 'SEP / Solo 401(k)', shortLabel: 'SEP IRA', badge: 'Employer Deductible', formLabel: 'IRS Form 5498', isTaxable: false },
+                rollover_401k: { label: '401(k) Rollover IRA', shortLabel: '401(k) Rollover', badge: 'Direct Rollover', formLabel: 'IRS Form 5498', isTaxable: false },
+                taxable_brokerage: { label: 'Retirement Taxable Brokerage', shortLabel: 'Taxable Brokerage', badge: 'Taxable · Unlimited Cap', formLabel: 'IRS Form 1099-B / 1099-DIV', isTaxable: true }
+            };
+            return map[type] || map.roth_ira;
+        },
+        selectRetirementAccount(id) {
+            this.selectedRetirementAccountId = Number(id);
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('txe_selected_retirement_id', String(id));
+            }
+        },
+        openCreateRetirementModal(defaultType = 'taxable_brokerage') {
+            this.newRetirementType = defaultType;
+            this.newRetirementBeneficiary = '';
+            this.openRetirementError = '';
+            this.openRetirementMsg = '';
+            this.openRetirementModal = true;
+        },
+        async submitOpenRetirementAccount() {
+            if (this.openRetirementSubmitting) return;
+            this.openRetirementSubmitting = true;
+            this.openRetirementError = '';
+            this.openRetirementMsg = '';
+            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            try {
+                const res = await fetch('/api/retirement/open', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token || '' },
+                    body: JSON.stringify({
+                        account_type: this.newRetirementType,
+                        beneficiary_name: this.newRetirementBeneficiary,
+                        _token: token
+                    })
+                });
+                const data = await res.json();
+                if (data && data.success) {
+                    this.openRetirementMsg = data.message || 'Account opened.';
+                    if (data.accountId && typeof window !== 'undefined') {
+                        localStorage.setItem('txe_selected_retirement_id', String(data.accountId));
+                    }
+                    setTimeout(() => {
+                        window.location.hash = '#retirement';
+                        window.location.reload();
+                    }, 900);
+                } else {
+                    this.openRetirementError = (data && data.error) ? data.error : 'Failed to open retirement account.';
+                }
+            } catch (e) {
+                this.openRetirementError = 'Network error occurred while opening account.';
+            } finally {
+                this.openRetirementSubmitting = false;
+            }
+        },
         get retirementHoldingsVal() {
             let val = 0;
             if (this.retirementHoldingsList && this.retirementHoldingsList.length > 0) {
@@ -413,12 +498,15 @@ function dashboardPortfolioApp() {
             return ((this.retirementUnrealizedPnL / this.retirementCostBasis) * 100).toFixed(2);
         },
         get retirementRemainingLimit() {
+            if (this.isTaxableRetirement) return null;
             const lim = this.retirementAccountData ? Number(this.retirementAccountData.annual_limit || 7000) : 7000;
             const contrib = this.retirementAccountData ? Number(this.retirementAccountData.total_contributed || 0) : 0;
             return Math.max(0, lim - contrib);
         },
         get retirementContributedPercent() {
+            if (this.isTaxableRetirement) return 0;
             const lim = this.retirementAccountData ? Number(this.retirementAccountData.annual_limit || 7000) : 7000;
+            if (lim <= 0) return 0;
             const contrib = this.retirementAccountData ? Number(this.retirementAccountData.total_contributed || 0) : 0;
             return Math.min(100, Math.round((contrib / lim) * 100));
         },
@@ -497,6 +585,7 @@ function dashboardPortfolioApp() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        account_id: this.retirementAccountData ? this.retirementAccountData.id : null,
                         direction: this.subaccountTransferDirection,
                         amount: Number(this.subaccountTransferAmount),
                         _token: token
@@ -507,6 +596,8 @@ function dashboardPortfolioApp() {
                     if (data.newPrimaryBalance !== undefined) this.cashBalance = Number(data.newPrimaryBalance);
                     if (data.newRetirementBalance !== undefined && this.retirementAccountData) {
                         this.retirementAccountData.balance = Number(data.newRetirementBalance);
+                        if (data.newRetirementEquity !== undefined) this.retirementAccountData.equity = Number(data.newRetirementEquity);
+                        if (data.newTotalContributed !== undefined) this.retirementAccountData.total_contributed = Number(data.newTotalContributed);
                     }
                     this.recalcPortfolioNetWorth();
                     this.subaccountTransferMsg = data.message || 'Transfer completed successfully.';
@@ -797,11 +888,14 @@ function dashboardPortfolioApp() {
                 const res = await fetch('/api/retirement/toggle-drip', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ _token: token })
+                    body: JSON.stringify({
+                        account_id: this.retirementAccountData ? this.retirementAccountData.id : null,
+                        _token: token
+                    })
                 });
                 const data = await res.json();
-                if (data && data.success) {
-                    this.retirementDripEnabled = data.drip_enabled;
+                if (data && data.success && this.retirementAccountData) {
+                    this.retirementAccountData.drip_enabled = data.drip_enabled;
                 }
             } catch(e) {}
         },
@@ -817,6 +911,7 @@ function dashboardPortfolioApp() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        account_id: this.retirementAccountData ? this.retirementAccountData.id : null,
                         amount: this.retirementContributeAmount,
                         _token: token
                     })
@@ -884,6 +979,7 @@ function dashboardPortfolioApp() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        account_id: this.retirementAccountData ? this.retirementAccountData.id : null,
                         asset_symbol: this.retirementInvestAsset,
                         asset_name: assetNames[this.retirementInvestAsset] || this.retirementInvestAsset,
                         asset_type: assetTypes[this.retirementInvestAsset] || 'stock',
@@ -1224,7 +1320,7 @@ function dashboardPortfolioApp() {
 }
 </script>
 
-<section class="py-8 bg-surface-base min-h-screen" x-data="dashboardPortfolioApp()" @keydown.escape.window="buyStockModal = false; swapModal = false; basketModal = false; discoverModal = false; closeLiquidateAllModal(); retirementContributeModal = false; retirementInvestModal = false; retirementSellModal = false; subaccountTransferModal = false; cashierDrawerOpen = false; copySleeveModal = false">
+<section class="py-8 bg-surface-base min-h-screen" x-data="dashboardPortfolioApp()" @keydown.escape.window="buyStockModal = false; swapModal = false; basketModal = false; discoverModal = false; closeLiquidateAllModal(); retirementContributeModal = false; retirementInvestModal = false; retirementSellModal = false; subaccountTransferModal = false; cashierDrawerOpen = false; copySleeveModal = false; openRetirementModal = false">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 space-y-7">
         
         <!-- ============================================================================== -->
@@ -2024,27 +2120,51 @@ function dashboardPortfolioApp() {
 
             
             <!-- ============================================================== -->
-            <!-- ============================================================== -->
-            <!-- TAB: RETIREMENT IRA CUSTODIAL HUB                             -->
+            <!-- TAB: RETIREMENT CUSTODIAL & TAXABLE BROKERAGE HUB              -->
             <!-- ============================================================== -->
             <div id="retirement" x-show="activeTab === 'retirement'" class="space-y-6 scroll-mt-28" x-cloak>
-                
+
+                <!-- Retirement Subaccount Switcher Bar -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-surface-raised dark:bg-[#16171a] border border-surface-border">
+                    <div class="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0 scrollbar-none">
+                        <template x-for="acc in retirementAccountsList" :key="acc.id">
+                            <button type="button"
+                                    @click="selectRetirementAccount(acc.id)"
+                                    :class="retirementAccountData && Number(retirementAccountData.id) === Number(acc.id) ? (acc.account_type === 'taxable_brokerage' ? 'bg-sky-600 text-white border-sky-600 shadow-xs' : 'bg-amber-500 text-black border-amber-500 shadow-xs') : 'bg-surface-overlay dark:bg-[#111215] text-content-secondary hover:text-content-primary border-surface-border'"
+                                    class="px-3.5 py-2 rounded-xl border text-xs font-semibold transition flex items-center gap-2 shrink-0 cursor-pointer">
+                                <span x-text="getRetirementTypeMeta(acc.account_type).shortLabel"></span>
+                                <span class="font-mono text-[10px] opacity-80" x-text="'#' + String(acc.account_number || '').slice(-4)"></span>
+                                <span class="font-mono text-[10px] font-bold tabular-nums opacity-90" x-text="'$' + Number(acc.equity || acc.balance || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span>
+                            </button>
+                        </template>
+                    </div>
+                    <button type="button"
+                            @click="openCreateRetirementModal(hasTaxableRetirement ? 'traditional_ira' : 'taxable_brokerage')"
+                            :class="!hasTaxableRetirement ? 'bg-sky-600 hover:bg-sky-500 text-white border-sky-600 shadow-xs' : 'bg-surface-overlay dark:bg-[#111215] hover:bg-surface-border text-content-primary border-surface-border'"
+                            class="px-3.5 py-2 rounded-xl border text-xs font-bold transition shrink-0 cursor-pointer self-start sm:self-auto"
+                            x-text="!hasTaxableRetirement ? '+ Open Taxable Brokerage' : '+ Add Retirement Account'"></button>
+                </div>
+
                 <!-- Retirement Account Overview Header -->
-                <div class="glass-card rounded-3xl p-6 sm:p-8 border border-amber-500/30 bg-surface-raised shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div class="glass-card rounded-3xl p-6 sm:p-8 border bg-surface-raised shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+                     :class="isTaxableRetirement ? 'border-sky-500/35' : 'border-amber-500/30'">
                     <div class="space-y-3">
                         <div class="flex items-center space-x-3">
-                            <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center text-2xl shadow-sm border border-amber-500/20">
-                                <svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg>
+                            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-sm border shrink-0"
+                                 :class="isTaxableRetirement ? 'bg-sky-500/15 text-sky-500 border-sky-500/25' : 'bg-amber-500/15 text-amber-500 border-amber-500/20'">
+                                <svg x-show="!isTaxableRetirement" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg>
+                                <svg x-show="isTaxableRetirement" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true" x-cloak><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg>
                             </div>
                             <div>
-                                <div class="flex items-center space-x-2">
-                                    <h3 class="text-xl font-bold font-serif text-content-primary">
-                                        <%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? (retirementAccount.account_type.replace('_', ' ').toUpperCase() + ' Account') : 'Roth IRA Account' %>
-                                    </h3>
-                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-amber-500/15 text-amber-500 border border-amber-500/30">Tax-Free Compounding</span>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-xl font-bold font-serif text-content-primary"
+                                        x-text="retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).label : 'Roth IRA'"></h3>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono border"
+                                          :class="isTaxableRetirement ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30' : 'bg-amber-500/15 text-amber-600 dark:text-amber-500 border-amber-500/30'"
+                                          x-text="retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).badge : 'Tax-Free Compounding'"></span>
                                 </div>
-                                <p class="text-xs text-content-secondary font-mono">
-                                    Subaccount: <strong class="text-content-primary">#<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? retirementAccount.account_number : 'IRA-80001' %></strong> &bull; Segregated Custodial Vault &bull; IRS Form 5498 Compliant
+                                <p class="text-xs text-content-secondary font-mono mt-0.5">
+                                    Subaccount: <strong class="text-content-primary" x-text="'#' + (retirementAccountData ? retirementAccountData.account_number : '')"></strong> &middot; Segregated Custodial Vault &middot; <span x-text="retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).formLabel : 'IRS Form 5498'"></span>
                                 </p>
                             </div>
                         </div>
@@ -2052,12 +2172,13 @@ function dashboardPortfolioApp() {
                         <div class="flex flex-wrap items-center gap-4 text-xs font-mono pt-1">
                             <div class="flex items-center space-x-2">
                                 <span class="text-content-tertiary">Unallocated Cash:</span>
-                                <strong class="text-amber-500 text-sm" x-text="'$' + (retirementAccountData ? Number(retirementAccountData.balance || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00') + ' USD'">$<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.balance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00' %> USD</strong>
+                                <strong class="text-sm tabular-nums" :class="isTaxableRetirement ? 'text-sky-600 dark:text-sky-400' : 'text-amber-500'"
+                                        x-text="'$' + (retirementAccountData ? Number(retirementAccountData.balance || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00') + ' USD'"></strong>
                             </div>
                             <span class="text-surface-border">|</span>
                             <div class="flex items-center space-x-2">
-                                <span class="text-content-tertiary">Total IRA Valuation:</span>
-                                <strong class="text-gain text-sm" x-text="'$' + retirementTotalEquity.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})">$<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.equity).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00' %> USD</strong>
+                                <span class="text-content-tertiary" x-text="isTaxableRetirement ? 'Total Account Valuation:' : 'Total IRA Valuation:'"></span>
+                                <strong class="text-gain text-sm tabular-nums" x-text="'$' + retirementTotalEquity.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' USD'"></strong>
                             </div>
                         </div>
                     </div>
@@ -2079,7 +2200,7 @@ function dashboardPortfolioApp() {
                         </div>
 
                         <button type="button" @click="subaccountTransferDirection = 'primary_to_retirement'; subaccountTransferModal = true" class="px-5 py-3 rounded-2xl bg-gain hover:bg-gain/90 text-white font-bold text-xs shadow-md transition flex items-center space-x-2 cursor-pointer">
-                            <span>+ Contribute Funds</span>
+                            <span x-text="isTaxableRetirement ? '+ Fund Account' : '+ Contribute Funds'"></span>
                         </button>
 
                         <button type="button" @click="retirementInvestModal = true" class="px-5 py-3 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-xs shadow-md transition flex items-center space-x-2 cursor-pointer">
@@ -2087,52 +2208,71 @@ function dashboardPortfolioApp() {
                         </button>
 
                         <button type="button" @click="subaccountTransferDirection = 'retirement_to_primary'; subaccountTransferModal = true" class="px-4 py-3 rounded-2xl bg-surface-overlay hover:bg-surface-border text-content-primary border border-surface-border font-bold text-xs transition flex items-center space-x-1.5 cursor-pointer">
-                            <span>⇄ Transfer</span>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+                            <span>Transfer</span>
                         </button>
 
-                        <a href="/api/retirement/statement" target="_blank" class="px-4 py-3 rounded-2xl bg-surface-overlay hover:bg-surface-border text-content-secondary hover:text-content-primary border border-surface-border font-bold text-xs transition flex items-center space-x-1.5">
-                            <span><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg> Form 5498</span>
+                        <a :href="'/api/retirement/statement?account_id=' + (retirementAccountData ? retirementAccountData.id : '')" target="_blank" class="px-4 py-3 rounded-2xl bg-surface-overlay hover:bg-surface-border text-content-secondary hover:text-content-primary border border-surface-border font-bold text-xs transition flex items-center space-x-1.5">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <span x-text="isTaxableRetirement ? 'Form 1099' : 'Form 5498'"></span>
                         </a>
                     </div>
                 </div>
 
-                <!-- 2026 IRS Annual Contribution Limit Gauge -->
-                <div class="glass-card rounded-3xl p-6 border border-surface-border shadow-sm space-y-3 bg-surface-raised">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-surface-border pb-3">
-                        <div class="flex items-center space-x-2">
-                            <span class="text-base"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
-                            <h4 class="text-sm font-bold font-serif text-content-primary">2026 Tax-Year IRS Annual Contribution Limit</h4>
+                <!-- 2026 IRS Annual Contribution Limit Gauge (Tax-Advantaged IRAs) -->
+                <template x-if="!isTaxableRetirement">
+                    <div class="glass-card rounded-3xl p-6 border border-surface-border shadow-sm space-y-3 bg-surface-raised">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-surface-border pb-3">
+                            <div class="flex items-center space-x-2">
+                                <span class="text-base"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4v8H3v-8zm7-6h4v14h-4V7zm7-4h4v18h-4V3z"/></svg></span>
+                                <h4 class="text-sm font-bold font-serif text-content-primary">2026 Tax-Year IRS Annual Contribution Limit</h4>
+                            </div>
+                            <span class="text-xs font-mono text-content-tertiary">
+                                Contributed: <strong class="text-amber-500" x-text="'$' + (retirementAccountData ? Number(retirementAccountData.total_contributed || 0).toLocaleString() : '0')"></strong> / <span x-text="'$' + (retirementAccountData ? Number(retirementAccountData.annual_limit || 7000).toLocaleString() : '7,000') + ' Limit'"></span>
+                            </span>
                         </div>
-                        <span class="text-xs font-mono text-content-tertiary">
-                            Contributed: <strong class="text-amber-500" x-text="'$' + (retirementAccountData ? Number(retirementAccountData.total_contributed || 0).toLocaleString() : '0')"></strong> / <span x-text="'$' + (retirementAccountData ? Number(retirementAccountData.annual_limit || 7000).toLocaleString() : '7,000') + ' Limit'"></span>
-                        </span>
-                    </div>
 
-                    <!-- Progress Bar -->
-                    <div class="space-y-1.5 font-mono text-xs">
-                        <% 
-                            const limit = (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.annual_limit) : 7000;
-                            const contributed = (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.total_contributed) : 3500;
-                            const percent = Math.min(100, Math.round((contributed / limit) * 100));
-                            const remaining = Math.max(0, limit - contributed);
-                        %>
-                        <div class="h-3 w-full bg-surface-overlay rounded-full overflow-hidden border border-surface-border p-0.5">
-                            <div class="h-full bg-gradient-to-r from-amber-500 to-gain rounded-full transition-all duration-700" :style="'width: ' + retirementContributedPercent + '%;'"></div>
-                        </div>
-                        <div class="flex justify-between text-[11px] text-content-tertiary">
-                            <span x-text="retirementContributedPercent + '% Utilized'"><%= percent %>% Utilized</span>
-                            <span class="text-gain font-bold" x-text="'$' + retirementRemainingLimit.toLocaleString() + ' remaining capacity for 2026'">$<%= remaining.toLocaleString() %> remaining capacity for 2026</span>
+                        <div class="space-y-1.5 font-mono text-xs">
+                            <div class="h-3 w-full bg-surface-overlay rounded-full overflow-hidden border border-surface-border p-0.5">
+                                <div class="h-full bg-gradient-to-r from-amber-500 to-gain rounded-full transition-all duration-700" :style="'width: ' + retirementContributedPercent + '%;'"></div>
+                            </div>
+                            <div class="flex justify-between text-[11px] text-content-tertiary">
+                                <span x-text="retirementContributedPercent + '% Utilized'"></span>
+                                <span class="text-gain font-bold" x-text="'$' + Number(retirementRemainingLimit || 0).toLocaleString() + ' remaining capacity for 2026'"></span>
+                            </div>
                         </div>
                     </div>
-                </div>
+                </template>
 
-                <!-- Retirement Assets & Holdings Table -->
+                <!-- Taxable Retirement Funding Rules Card -->
+                <template x-if="isTaxableRetirement">
+                    <div class="glass-card rounded-3xl p-6 border border-sky-500/25 shadow-sm bg-surface-raised grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
+                        <div class="p-3.5 rounded-2xl bg-surface-overlay dark:bg-[#111215] border border-surface-border">
+                            <span class="text-[10px] text-content-tertiary uppercase font-sans block">Total Funded</span>
+                            <strong class="text-content-primary text-base font-bold tabular-nums" x-text="'$' + (retirementAccountData ? Number(retirementAccountData.total_contributed || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00')"></strong>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-surface-overlay dark:bg-[#111215] border border-surface-border">
+                            <span class="text-[10px] text-content-tertiary uppercase font-sans block">Annual Contribution Cap</span>
+                            <strong class="text-sky-600 dark:text-sky-400 text-base font-bold">Unlimited</strong>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-surface-overlay dark:bg-[#111215] border border-surface-border">
+                            <span class="text-[10px] text-content-tertiary uppercase font-sans block">Withdrawal Flexibility</span>
+                            <strong class="text-gain text-xs font-bold block mt-1">0% Age Penalty · No RMDs</strong>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-surface-overlay dark:bg-[#111215] border border-surface-border">
+                            <span class="text-[10px] text-content-tertiary uppercase font-sans block">Tax Reporting</span>
+                            <strong class="text-content-primary text-xs font-bold block mt-1">IRS Form 1099-B / 1099-DIV</strong>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- Retirement Assets & Holdings Table (Reactive per selected subaccount) -->
                 <div class="glass-card rounded-3xl p-6 border border-surface-border shadow-lg space-y-4">
-                    
+
                     <div class="flex items-center justify-between border-b border-surface-border pb-3">
                         <div class="flex items-center space-x-2">
                             <span class="text-base"><svg class="w-4 h-4 inline-block shrink-0 align-[-0.18em]" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2zM16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></span>
-                            <h4 class="text-sm font-bold font-serif text-content-primary">Retirement Holdings (<%= (typeof retirementHoldings !== 'undefined' && retirementHoldings) ? retirementHoldings.length : 0 %>)</h4>
+                            <h4 class="text-sm font-bold font-serif text-content-primary" x-text="(isTaxableRetirement ? 'Taxable Retirement Holdings (' : 'Retirement Holdings (') + retirementHoldingsList.length + ')'"></h4>
                         </div>
                         <span class="text-xs font-mono text-gain font-bold flex items-center space-x-1">
                             <span class="w-2 h-2 rounded-full bg-gain"></span>
@@ -2154,54 +2294,37 @@ function dashboardPortfolioApp() {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-surface-border font-mono text-xs">
-                                <% if (typeof retirementHoldings !== 'undefined' && retirementHoldings && retirementHoldings.length > 0) { %>
-                                    <% retirementHoldings.forEach(h => { %>
-                                        <% 
-                                            const quotes = { 'AAPL': 224.20, 'MSFT': 418.50, 'NVDA': 128.50, 'BTC': 68650.00, 'ETH': 3645.00 };
-                                            const rate = (typeof livePrices !== 'undefined' && livePrices && (livePrices[h.asset_symbol]?.price || livePrices[h.asset_symbol + '/USDT']?.price)) ? Number(livePrices[h.asset_symbol]?.price || livePrices[h.asset_symbol + '/USDT']?.price) : (quotes[h.asset_symbol] || (h.cost_basis / (h.shares_or_units || 1)));
-                                            const currentVal = +(h.shares_or_units * rate).toFixed(2);
-                                            const pnl = +(currentVal - h.cost_basis).toFixed(2);
-                                            const pnlPct = h.cost_basis > 0 ? +((pnl / h.cost_basis) * 100).toFixed(2) : 0;
-                                        %>
-                                        <tr class="hover:bg-surface-overlay/50 transition">
-                                            <td class="py-3.5 px-3 flex items-center space-x-2.5">
-                                                <span class="shrink-0" x-html="getInstrumentLogo('<%= h.asset_symbol %>', '<%= h.asset_type === 'crypto' ? 'crypto' : 'stocks' %>', 'w-6 h-6')"></span>
-                                                <div>
-                                                    <strong class="text-content-primary font-sans block"><%= h.asset_name %></strong>
-                                                    <span class="text-[10px] text-content-tertiary"><%= h.asset_symbol %></span>
-                                                </div>
-                                            </td>
-                                            <td class="py-3.5 px-3 uppercase text-[10px] font-bold text-content-secondary">
-                                                <%= h.asset_type %>
-                                            </td>
-                                            <td class="py-3.5 px-3 text-right font-bold text-content-primary">
-                                                <%= h.shares_or_units %>
-                                            </td>
-                                            <td class="py-3.5 px-3 text-right text-content-secondary">
-                                                $<%= Number(h.cost_basis).toLocaleString(undefined, {minimumFractionDigits: 2}) %>
-                                            </td>
-                                            <td class="py-3.5 px-3 text-right font-bold text-content-primary">
-                                                $<%= currentVal.toLocaleString(undefined, {minimumFractionDigits: 2}) %>
-                                            </td>
-                                            <td class="py-3.5 px-3 text-right font-bold <%= pnl >= 0 ? 'text-gain' : 'text-loss' %>">
-                                                <%= pnl >= 0 ? '+' : '' %>$<%= pnl.toLocaleString(undefined, {minimumFractionDigits: 2}) %> (<%= pnlPct %>%)
-                                            </td>
-                                            <td class="py-3.5 px-3 text-right">
-                                                <button type="button" 
-                                                        @click="openRetirementSellModal({ id: <%= h.id %>, asset_symbol: '<%= h.asset_symbol %>', asset_name: '<%= h.asset_name %>', shares_or_units: <%= h.shares_or_units %>, cost_basis: <%= h.cost_basis %> })"
-                                                        class="px-3 py-1 rounded-xl bg-surface-overlay hover:bg-loss/15 text-content-primary hover:text-loss border border-surface-border hover:border-loss/30 text-xs font-bold transition flex items-center space-x-1 float-right cursor-pointer">
-                                                    <span>Liquidate &rarr;</span>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    <% }) %>
-                                <% } else { %>
-                                    <tr>
-                                        <td colspan="7" class="py-8 text-center text-content-tertiary">
-                                            No retirement assets allocated yet. Click "+ Invest Cash" to allocate your retirement funds.
+                                <template x-for="h in retirementHoldingsList" :key="h.id">
+                                    <tr class="hover:bg-surface-overlay/50 transition">
+                                        <td class="py-3.5 px-3 flex items-center space-x-2.5">
+                                            <span class="shrink-0" x-html="getInstrumentLogo(h.asset_symbol, h.asset_type === 'crypto' ? 'crypto' : 'stocks', 'w-6 h-6')"></span>
+                                            <div>
+                                                <strong class="text-content-primary font-sans block" x-text="h.asset_name"></strong>
+                                                <span class="text-[10px] text-content-tertiary" x-text="h.asset_symbol"></span>
+                                            </div>
+                                        </td>
+                                        <td class="py-3.5 px-3 uppercase text-[10px] font-bold text-content-secondary" x-text="h.asset_type"></td>
+                                        <td class="py-3.5 px-3 text-right font-bold text-content-primary tabular-nums" x-text="Number(h.shares_or_units || 0)"></td>
+                                        <td class="py-3.5 px-3 text-right text-content-secondary tabular-nums" x-text="'$' + Number(h.cost_basis || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></td>
+                                        <td class="py-3.5 px-3 text-right font-bold text-content-primary tabular-nums"
+                                            x-text="'$' + (Number(h.shares_or_units || 0) * getRetirementHoldingLivePrice(h.asset_symbol)).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></td>
+                                        <td class="py-3.5 px-3 text-right font-bold tabular-nums"
+                                            :class="(Number(h.shares_or_units || 0) * getRetirementHoldingLivePrice(h.asset_symbol) - Number(h.cost_basis || 0)) >= 0 ? 'text-gain' : 'text-loss'"
+                                            x-text="(() => { const cv = Number(h.shares_or_units || 0) * getRetirementHoldingLivePrice(h.asset_symbol); const cb = Number(h.cost_basis || 0); const pnl = cv - cb; const pct = cb > 0 ? ((pnl / cb) * 100).toFixed(2) : '0.00'; return (pnl >= 0 ? '+$' : '-$') + Math.abs(pnl).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + pct + '%)'; })()"></td>
+                                        <td class="py-3.5 px-3 text-right">
+                                            <button type="button"
+                                                    @click="openRetirementSellModal(h)"
+                                                    class="px-3 py-1 rounded-xl bg-surface-overlay hover:bg-loss/15 text-content-primary hover:text-loss border border-surface-border hover:border-loss/30 text-xs font-bold transition flex items-center space-x-1 float-right cursor-pointer">
+                                                <span>Liquidate &rarr;</span>
+                                            </button>
                                         </td>
                                     </tr>
-                                <% } %>
+                                </template>
+                                <template x-if="retirementHoldingsList.length === 0">
+                                    <tr>
+                                        <td colspan="7" class="py-8 text-center text-content-tertiary" x-text="isTaxableRetirement ? 'No holdings allocated yet. Click “Invest Cash” to build your taxable retirement portfolio.' : 'No retirement assets allocated yet. Click “Invest Cash” to allocate your retirement funds.'"></td>
+                                    </tr>
+                                </template>
                             </tbody>
                         </table>
                     </div>
@@ -2878,7 +3001,7 @@ function dashboardPortfolioApp() {
             <div class="flex justify-between items-center border-b border-surface-border pb-3">
                 <div class="flex items-center space-x-2">
                     <svg class="w-5 h-5 text-gain shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <h3 class="font-bold text-base font-serif text-content-primary">Contribute to Retirement IRA</h3>
+                    <h3 class="font-bold text-base font-serif text-content-primary" x-text="'Fund ' + (retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).label : 'Retirement IRA')"></h3>
                 </div>
                 <button type="button" @click="retirementContributeModal = false" aria-label="Close contribution modal" class="text-content-tertiary hover:text-content-primary text-xl cursor-pointer">&times;</button>
             </div>
@@ -2889,7 +3012,7 @@ function dashboardPortfolioApp() {
                         <label class="block uppercase font-semibold text-content-secondary">Contribution Amount (USD) *</label>
                         <span class="text-[10px] text-content-tertiary font-mono">Available Cash: $<%= Number(user.balance).toLocaleString() %></span>
                     </div>
-                    <input type="number" x-model.number="retirementContributeAmount" min="50" max="7000" class="w-full bg-surface-base dark:bg-[#111215] border border-surface-border text-content-primary rounded-xl px-4 py-2.5 outline-none font-bold text-sm shadow-sm" />
+                    <input type="number" x-model.number="retirementContributeAmount" min="50" :max="isTaxableRetirement ? cashBalance : retirementRemainingLimit" class="w-full bg-surface-base dark:bg-[#111215] border border-surface-border text-content-primary rounded-xl px-4 py-2.5 outline-none font-bold text-sm shadow-sm" />
                 </div>
 
                 <!-- Quick Presets -->
@@ -2900,8 +3023,8 @@ function dashboardPortfolioApp() {
                     <button type="button" @click="retirementContributeAmount = Math.min(3500, <%= Number(user.balance) %>)" class="py-1.5 rounded-lg bg-primary/10 hover:bg-primary hover:text-white text-primary border border-primary/30 transition">Max Room</button>
                 </div>
 
-                <div class="p-3 bg-surface-overlay rounded-xl border border-surface-border text-[11px] text-content-secondary leading-relaxed font-sans">
-                    Funds will be deducted from your primary USD trading balance and deposited into your segregated tax-advantaged Retirement IRA vault.
+                <div class="p-3 bg-surface-overlay rounded-xl border border-surface-border text-[11px] text-content-secondary leading-relaxed font-sans"
+                     x-text="isTaxableRetirement ? 'Funds will be deducted from your primary USD trading balance and deposited into your segregated Retirement Taxable Brokerage vault (unlimited annual cap, Form 1099-B/1099-DIV reporting).' : 'Funds will be deducted from your primary USD trading balance and deposited into your segregated tax-advantaged Retirement IRA vault.'">
                 </div>
 
                 <div x-show="retirementError" class="p-3 rounded-xl bg-loss/10 border border-loss/30 text-loss text-xs font-bold font-sans" x-text="retirementError"></div>
@@ -2961,13 +3084,13 @@ function dashboardPortfolioApp() {
                 <div>
                     <div class="flex justify-between mb-1">
                         <label class="block uppercase font-semibold text-content-secondary">Amount to Allocate (USD) *</label>
-                        <span class="text-[10px] text-content-tertiary font-mono">Unallocated IRA Cash: $<span x-text="(retirementAccountData ? Number(retirementAccountData.balance || 0) : 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span></span>
+                        <span class="text-[10px] text-content-tertiary font-mono" x-text="'Unallocated Cash: $' + (retirementAccountData ? Number(retirementAccountData.balance || 0) : 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></span>
                     </div>
                     <input type="number" x-model.number="retirementInvestAmount" min="20" class="w-full bg-surface-base dark:bg-[#111215] border border-surface-border text-content-primary rounded-xl px-4 py-2.5 outline-none font-bold text-sm shadow-sm" />
                 </div>
 
-                <div class="p-3 bg-surface-overlay rounded-xl border border-surface-border text-[11px] text-content-secondary leading-relaxed font-sans">
-                    With <strong>Automated DRIP enabled</strong>, all quarterly dividend payouts from this position will automatically buy additional fractional shares tax-free.
+                <div class="p-3 bg-surface-overlay rounded-xl border border-surface-border text-[11px] text-content-secondary leading-relaxed font-sans"
+                     x-text="isTaxableRetirement ? 'With Automated DRIP enabled, all quarterly dividend payouts automatically buy additional fractional shares (reported on Form 1099-DIV).' : 'With Automated DRIP enabled, all quarterly dividend payouts from this position will automatically buy additional fractional shares tax-free.'">
                 </div>
 
                 <div x-show="retirementError" class="p-3 rounded-xl bg-loss/10 border border-loss/30 text-loss text-xs font-bold font-sans" x-text="retirementError"></div>
@@ -2977,7 +3100,7 @@ function dashboardPortfolioApp() {
             <div class="flex justify-end gap-3 pt-2 font-sans">
                 <button type="button" @click="retirementInvestModal = false" class="px-4 py-2 rounded-xl bg-surface-overlay text-content-secondary font-bold text-xs">Cancel</button>
                 <button type="button" @click="executeRetirementInvestment()" :disabled="retirementSubmitting" class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-md transition disabled:opacity-50 flex items-center space-x-1.5 cursor-pointer">
-                    <span x-text="retirementSubmitting ? 'Allocating...' : 'Allocate IRA Capital'"></span>
+                    <span x-text="retirementSubmitting ? 'Allocating...' : (isTaxableRetirement ? 'Allocate Capital' : 'Allocate IRA Capital')"></span>
                     <svg x-show="!retirementSubmitting" class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
                 </button>
             </div>
@@ -3018,8 +3141,8 @@ function dashboardPortfolioApp() {
                             <span class="text-[10px] font-mono uppercase">Contribution</span>
                             <span x-show="subaccountTransferDirection === 'primary_to_retirement'" class="text-primary font-bold">●</span>
                         </div>
-                        <div class="mt-1 text-xs">Primary ➔ Retirement IRA</div>
-                        <div class="text-[10px] font-mono text-content-tertiary mt-0.5">Avail: $<%= Number(user.balance).toLocaleString() %></div>
+                        <div class="mt-1 text-xs" x-text="'Primary → ' + (retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).shortLabel : 'Retirement IRA')"></div>
+                        <div class="text-[10px] font-mono text-content-tertiary mt-0.5" x-text="'Avail: $' + cashBalance.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></div>
                     </button>
 
                     <!-- Direction B: Retirement to Brokerage -->
@@ -3031,8 +3154,8 @@ function dashboardPortfolioApp() {
                             <span class="text-[10px] font-mono uppercase">Distribution</span>
                             <span x-show="subaccountTransferDirection === 'retirement_to_primary'" class="text-amber-500 font-bold">●</span>
                         </div>
-                        <div class="mt-1 text-xs">Retirement IRA ➔ Primary</div>
-                        <div class="text-[10px] font-mono text-content-tertiary mt-0.5">Avail: $<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? Number(retirementAccount.balance).toLocaleString() : '0' %></div>
+                        <div class="mt-1 text-xs" x-text="(retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).shortLabel : 'Retirement IRA') + ' → Primary'"></div>
+                        <div class="text-[10px] font-mono text-content-tertiary mt-0.5" x-text="'Avail: $' + (retirementAccountData ? Number(retirementAccountData.balance || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00')"></div>
                     </button>
                 </div>
             </div>
@@ -3066,7 +3189,7 @@ function dashboardPortfolioApp() {
                     <button type="button" @click="subaccountTransferAmount = 500" class="py-1.5 rounded-lg bg-surface-overlay hover:bg-surface-border text-content-primary dark:text-white border border-surface-border transition cursor-pointer">$500</button>
                     <button type="button" @click="subaccountTransferAmount = 1000" class="py-1.5 rounded-lg bg-surface-overlay hover:bg-surface-border text-content-primary dark:text-white border border-surface-border transition cursor-pointer">$1,000</button>
                     <button type="button" 
-                            @click="subaccountTransferAmount = (subaccountTransferDirection === 'primary_to_retirement' ? Math.min(cashBalance, retirementRemainingLimit) : (retirementAccountData ? Number(retirementAccountData.balance || 0) : 0))" 
+                            @click="subaccountTransferAmount = (subaccountTransferDirection === 'primary_to_retirement' ? (isTaxableRetirement ? cashBalance : Math.min(cashBalance, retirementRemainingLimit)) : (retirementAccountData ? Number(retirementAccountData.balance || 0) : 0))" 
                             class="py-1.5 rounded-lg bg-primary/10 hover:bg-primary hover:text-white text-primary dark:text-sky-300 border border-primary/30 font-bold transition cursor-pointer">Max</button>
                 </div>
             </div>
@@ -3075,11 +3198,11 @@ function dashboardPortfolioApp() {
             <div class="p-3.5 rounded-2xl bg-surface-overlay/80 border border-surface-border space-y-2 text-xs font-mono">
                 <div class="flex items-center justify-between text-content-secondary dark:text-neutral-400">
                     <span>Source Account:</span>
-                    <span class="font-bold text-content-primary dark:text-white" x-text="subaccountTransferDirection === 'primary_to_retirement' ? 'Primary Brokerage (#<%= 10000 + user.id %>)' : 'Retirement Subaccount (#<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? retirementAccount.account_number : 'IRA' %>)'"></span>
+                    <span class="font-bold text-content-primary dark:text-white" x-text="subaccountTransferDirection === 'primary_to_retirement' ? 'Primary Brokerage (#<%= 10000 + user.id %>)' : ((retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).shortLabel : 'Retirement') + ' (#' + (retirementAccountData ? retirementAccountData.account_number : 'IRA') + ')')"></span>
                 </div>
                 <div class="flex items-center justify-between text-content-secondary dark:text-neutral-400">
                     <span>Destination Account:</span>
-                    <span class="font-bold text-content-primary dark:text-white" x-text="subaccountTransferDirection === 'primary_to_retirement' ? 'Retirement Subaccount (#<%= (typeof retirementAccount !== 'undefined' && retirementAccount) ? retirementAccount.account_number : 'IRA' %>)' : 'Primary Brokerage (#<%= 10000 + user.id %>)'"></span>
+                    <span class="font-bold text-content-primary dark:text-white" x-text="subaccountTransferDirection === 'primary_to_retirement' ? ((retirementAccountData ? getRetirementTypeMeta(retirementAccountData.account_type).shortLabel : 'Retirement') + ' (#' + (retirementAccountData ? retirementAccountData.account_number : 'IRA') + ')') : 'Primary Brokerage (#<%= 10000 + user.id %>)'"></span>
                 </div>
                 <div class="flex items-center justify-between text-content-secondary dark:text-neutral-400 pt-1 border-t border-surface-border/60">
                     <span>Internal Transfer Fee:</span>
@@ -3121,7 +3244,7 @@ function dashboardPortfolioApp() {
                     </div>
                     <div>
                         <h3 class="font-bold text-base font-serif text-content-primary dark:text-white">Liquidate Position</h3>
-                        <p class="text-[11px] text-content-secondary dark:text-neutral-400 font-mono">Tax-Free Reallocation &bull; 100% Cash Proceeds</p>
+                        <p class="text-[11px] text-content-secondary dark:text-neutral-400 font-mono" x-text="isTaxableRetirement ? 'Taxable Reallocation · Form 1099-B Reportable' : 'Tax-Free Reallocation · 100% Cash Proceeds'"></p>
                     </div>
                 </div>
                 <button type="button" @click="retirementSellModal = false" class="text-content-tertiary hover:text-content-primary dark:hover:text-white text-2xl transition">&times;</button>
@@ -3375,6 +3498,67 @@ function dashboardPortfolioApp() {
                         class="w-full py-2.5 rounded-xl bg-[#D4A038] hover:bg-[#c2902f] text-[#0a0d14] font-bold text-xs transition cursor-pointer disabled:opacity-45">
                     Save Guardrail
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================== -->
+    <!-- MODAL: OPEN ADDITIONAL RETIREMENT OR TAXABLE BROKERAGE ACCOUNT             -->
+    <!-- ========================================================================== -->
+    <div x-show="openRetirementModal" @click.self="openRetirementModal = false" class="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-4" x-cloak>
+        <div class="bg-surface-raised dark:bg-[#16171a] border border-surface-border max-w-md w-full p-6 sm:p-7 rounded-3xl shadow-2xl space-y-5 text-left">
+            <div class="flex items-center justify-between border-b border-surface-border pb-3">
+                <div>
+                    <h3 class="text-base font-bold font-serif text-content-primary">Open Retirement Subaccount</h3>
+                    <p class="text-[11px] text-content-secondary font-mono">Segregated custodial vault linked to your profile</p>
+                </div>
+                <button type="button" @click="openRetirementModal = false" aria-label="Close open account modal" class="p-1.5 rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-overlay transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs font-sans">
+                <div>
+                    <label class="block font-semibold text-content-secondary mb-1.5">Account Structure *</label>
+                    <select x-model="newRetirementType" class="w-full bg-surface-base dark:bg-[#111215] border border-surface-border text-content-primary rounded-xl px-4 py-2.5 outline-none font-semibold text-xs">
+                        <option value="taxable_brokerage">Retirement Taxable Brokerage (Unlimited Cap · Flexible Access)</option>
+                        <option value="traditional_ira">Traditional IRA (Pre-Tax Deduction · $7,000 Cap)</option>
+                        <option value="rollover_401k">401(k) Rollover IRA (Direct Custodial Transfer)</option>
+                        <option value="sep_ira">SEP / Solo 401(k) (Employer Deductible · $69,000 Cap)</option>
+                        <option value="roth_ira">Roth IRA (100% Tax-Free Growth · $7,000 Cap)</option>
+                    </select>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-surface-overlay dark:bg-[#111215] border border-surface-border space-y-1.5 text-[11px] font-mono">
+                    <div class="flex justify-between">
+                        <span class="text-content-tertiary font-sans">Contribution Limit:</span>
+                        <strong class="text-content-primary" x-text="newRetirementType === 'taxable_brokerage' ? 'Unlimited' : (newRetirementType === 'sep_ira' ? '$69,000 / yr' : '$7,000 / yr')"></strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-content-tertiary font-sans">Tax Form:</span>
+                        <strong class="text-content-primary" x-text="newRetirementType === 'taxable_brokerage' ? 'IRS Form 1099-B / 1099-DIV' : 'IRS Form 5498'"></strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-content-tertiary font-sans">Early Withdrawal Penalty:</span>
+                        <strong :class="newRetirementType === 'taxable_brokerage' ? 'text-gain' : 'text-amber-500'" x-text="newRetirementType === 'taxable_brokerage' ? 'None (0% · No RMDs)' : 'IRS Rules Apply'"></strong>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-content-secondary mb-1.5">Designated Beneficiary (Optional)</label>
+                    <input type="text" x-model="newRetirementBeneficiary" placeholder="e.g. Spouse / Trust / Family Member"
+                           class="w-full bg-surface-base dark:bg-[#111215] border border-surface-border text-content-primary rounded-xl px-4 py-2.5 outline-none text-xs" />
+                </div>
+
+                <div x-show="openRetirementError" class="p-3 rounded-xl bg-loss/10 border border-loss/30 text-loss text-xs font-medium" x-text="openRetirementError" x-cloak></div>
+                <div x-show="openRetirementMsg" class="p-3 rounded-xl bg-gain/10 border border-gain/30 text-gain text-xs font-medium" x-text="openRetirementMsg" x-cloak></div>
+            </div>
+
+            <div class="flex justify-end gap-2.5 pt-2 border-t border-surface-border">
+                <button type="button" @click="openRetirementModal = false" class="px-4 py-2.5 rounded-xl bg-surface-overlay text-content-secondary font-bold text-xs cursor-pointer">Cancel</button>
+                <button type="button" @click="submitOpenRetirementAccount()" :disabled="openRetirementSubmitting"
+                        class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                        x-text="openRetirementSubmitting ? 'Provisioning...' : 'Open Account'"></button>
             </div>
         </div>
     </div>

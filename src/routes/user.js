@@ -226,32 +226,42 @@ router.get('/dashboard', (req, res) => {
 
   const tradableMarkets = db.prepare('SELECT symbol, name, category FROM market_settings WHERE is_tradable = 1 ORDER BY category ASC, symbol ASC').all();
 
-  // Query User's Retirement IRA Account & Holdings
-  let retirementAccount = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(user.id);
-  if (!retirementAccount) {
+  // Query All User's Retirement Accounts & Holdings
+  let rawRetirementAccounts = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ? ORDER BY id ASC').all(user.id);
+  if (!rawRetirementAccounts || rawRetirementAccounts.length === 0) {
     const accNum = 'IRA-' + (80000 + Number(user.id)) + '-' + Math.floor(1000 + Math.random() * 9000);
     db.prepare(`
       INSERT INTO retirement_accounts (user_id, account_type, account_number, balance, equity, total_contributed, annual_limit, drip_enabled, status)
       VALUES (?, 'roth_ira', ?, 0.00, 0.00, 0.00, 7000.00, 1, 'active')
     `).run(user.id, accNum);
-    retirementAccount = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ?').get(user.id);
+    rawRetirementAccounts = db.prepare('SELECT * FROM retirement_accounts WHERE user_id = ? ORDER BY id ASC').all(user.id);
   }
-  const retirementHoldings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(retirementAccount.id);
-  const retirementContributions = db.prepare('SELECT * FROM retirement_contributions WHERE account_id = ? ORDER BY id DESC LIMIT 5').all(retirementAccount.id);
 
-  // Synchronize live retirement account equity with mark-to-market prices
+  // Synchronize live equity for each retirement subaccount with mark-to-market prices
   const userDashRates = getLivePrices();
-  let retHoldingsTotal = 0;
-  retirementHoldings.forEach(rh => {
-    const cleanSym = (rh.asset_symbol || '').replace('/USDT', '').replace('/USD', '').trim();
-    const liveRate = userDashRates[cleanSym]?.price || userDashRates[rh.asset_symbol]?.price || (rh.cost_basis / (rh.shares_or_units || 1));
-    retHoldingsTotal += (Number(rh.shares_or_units || 0) * Number(liveRate));
+  const retirementAccounts = rawRetirementAccounts.map(acc => {
+    const holdings = db.prepare('SELECT * FROM retirement_holdings WHERE account_id = ?').all(acc.id);
+    const contributions = db.prepare('SELECT * FROM retirement_contributions WHERE account_id = ? ORDER BY id DESC LIMIT 10').all(acc.id);
+    let retHoldingsTotal = 0;
+    holdings.forEach(rh => {
+      const cleanSym = (rh.asset_symbol || '').replace('/USDT', '').replace('/USD', '').trim();
+      const liveRate = userDashRates[cleanSym]?.price || userDashRates[rh.asset_symbol]?.price || (rh.cost_basis / (rh.shares_or_units || 1));
+      retHoldingsTotal += (Number(rh.shares_or_units || 0) * Number(liveRate));
+    });
+    const dynamicRetEquity = Number((Number(acc.balance || 0) + retHoldingsTotal).toFixed(2));
+    if (Number(acc.equity || 0) !== dynamicRetEquity) {
+      db.prepare('UPDATE retirement_accounts SET equity = ? WHERE id = ?').run(dynamicRetEquity, acc.id);
+      acc.equity = dynamicRetEquity;
+    }
+    return {
+      ...acc,
+      holdings,
+      contributions
+    };
   });
-  const dynamicRetEquity = Number((Number(retirementAccount.balance || 0) + retHoldingsTotal).toFixed(2));
-  if (Number(retirementAccount.equity || 0) !== dynamicRetEquity) {
-    db.prepare('UPDATE retirement_accounts SET equity = ? WHERE id = ?').run(dynamicRetEquity, retirementAccount.id);
-    retirementAccount.equity = dynamicRetEquity;
-  }
+  const retirementAccount = retirementAccounts[0];
+  const retirementHoldings = retirementAccount.holdings;
+  const retirementContributions = retirementAccount.contributions;
 
   const depositGateways = db.prepare('SELECT * FROM payment_gateways WHERE is_active = 1 ORDER BY id ASC').all();
 
@@ -268,6 +278,7 @@ router.get('/dashboard', (req, res) => {
     allBalances,
     tradableMarkets,
     retirementAccount,
+    retirementAccounts,
     retirementHoldings,
     retirementContributions,
     stockBaskets: STOCK_BASKETS,
